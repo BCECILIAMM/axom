@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Monitor AXOM</title>
+    <!-- Pone el modo oscuro antes de pintar, para que no destelle en blanco (lo maneja src/services/tema.js) -->
+    <script>
+      try {
+        // Las páginas públicas (entrar, encuestas, registro) siempre van en claro
+        var publica = /^\/(entrar|encuesta\/|registro)/.test(location.pathname);
+        var t = localStorage.getItem('activida-tema');
+        if (!publica && (t === 'oscuro' || (!t && matchMedia('(prefers-color-scheme: dark)').matches))) document.documentElement.classList.add('modo-oscuro');
+      } catch (e) {}
+    </script>
+    <!-- Fuente del Monitor (Google Fonts) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

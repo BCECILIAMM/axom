@@ -1,0 +1,174 @@
+/* Estilos globales base. */
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background: #f1f5f9;
+  color: #0f172a;
+}
+button {
+  cursor: pointer;
+  font: inherit;
+  border: none;
+  border-radius: 6px;
+  padding: 0.5rem 0.9rem;
+  background: #2563eb;
+  color: white;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+button.secundario {
+  background: #7c3aed;
+}
+input {
+  font: inherit;
+  padding: 0.5rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}
+
+/* ------------------------------------------------------------------
+   Toques visuales de todo el Monitor
+   ------------------------------------------------------------------ */
+body {
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* Fondo con un leve resplandor azul y verde de la marca */
+  background:
+    radial-gradient(1200px 500px at 100% -10%, rgb(61 220 132 / 0.07), transparent 60%),
+    radial-gradient(900px 500px at -10% 0%, rgb(23 64 122 / 0.07), transparent 60%),
+    #f1f5f9;
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+}
+/* PrimeVue usa su propia fuente en algunos componentes: que todos usen la misma */
+:root {
+  --p-font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+h1 {
+  letter-spacing: -0.025em;
+}
+::selection {
+  background: #b9f3cd;
+  color: #0b2a52;
+}
+
+/* Cambio de pantalla: la que sale se desvanece rápido y la nueva sube suavemente */
+.pagina-enter-active {
+  transition: opacity 260ms ease, transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.pagina-leave-active {
+  transition: opacity 120ms ease;
+}
+.pagina-enter-from {
+  opacity: 0;
+  transform: translateY(10px);
+}
+.pagina-leave-to {
+  opacity: 0;
+}
+
+/* Tarjetas y tablas de PrimeVue: un poco más suaves */
+.p-card {
+  border-radius: 16px;
+  transition: transform 200ms ease, box-shadow 200ms ease;
+}
+.p-card:hover {
+  box-shadow: 0 10px 24px -12px rgb(11 42 82 / 0.25);
+}
+.p-button {
+  transition: transform 120ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+.p-button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.p-dialog {
+  border-radius: 16px;
+}
+
+/* Quien pidió menos movimiento en su sistema no ve animaciones */
+@media (prefers-reduced-motion: reduce) {
+  .pagina-enter-active,
+  .pagina-leave-active,
+  .p-card,
+  .p-button {
+    transition: none;
+  }
+  .pagina-enter-from {
+    transform: none;
+  }
+}
+
+/* ------------------------------------------------------------------
+   Modo claro / oscuro (services/tema.js pone .modo-oscuro en <html>)
+   Colores de fondo que cambian con el modo. Úsalos en lugar de blanco
+   o de los tonos 50/100/200 de la paleta.
+   ------------------------------------------------------------------ */
+:root {
+  --fondo-pagina: #f1f5f9;
+  --fondo-suave: var(--p-primary-50);   /* tinte azul muy claro (filas elegidas, avisos) */
+  --fondo-suave-2: var(--p-primary-100);
+  --borde-suave: var(--p-primary-200);
+  --fondo-gris: var(--p-surface-50);
+  --fondo-gris-2: var(--p-surface-100);
+  --fondo-gris-3: var(--p-surface-200);
+  --fondo-verde: var(--p-green-50);
+  --texto-azul: #17407a;                /* títulos y datos en azul actiVida */
+  --texto-azul-tenue: #465d76;
+}
+:root.modo-oscuro {
+  --fondo-pagina: #070d18;
+  --fondo-suave: rgb(122 157 208 / 0.12);
+  --fondo-suave-2: rgb(122 157 208 / 0.2);
+  --borde-suave: rgb(122 157 208 / 0.4);
+  --fondo-gris: rgb(255 255 255 / 0.04);
+  --fondo-gris-2: rgb(255 255 255 / 0.07);
+  --fondo-gris-3: rgb(255 255 255 / 0.12);
+  --fondo-verde: rgb(61 220 132 / 0.1);
+  --texto-azul: #a9c1e3;
+  --texto-azul-tenue: #9fb0c8;
+}
+.modo-oscuro body {
+  color: var(--p-text-color);
+  background:
+    radial-gradient(1200px 500px at 100% -10%, rgb(61 220 132 / 0.06), transparent 60%),
+    radial-gradient(900px 500px at -10% 0%, rgb(74 116 180 / 0.12), transparent 60%),
+    var(--fondo-pagina);
+  background-attachment: fixed;
+}
+.modo-oscuro ::selection {
+  background: #1f6b44;
+  color: #ffffff;
+}
+.modo-oscuro .p-card:hover {
+  box-shadow: 0 10px 24px -12px rgb(0 0 0 / 0.6);
+}
+
+/* Efecto al cambiar de modo: el modo nuevo se abre en círculo (la animación la pone tema.js).
+   Se apagan las animaciones normales de la transición para que solo se vea el círculo. */
+.tema-circulo::view-transition-old(root),
+.tema-circulo::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+.tema-circulo::view-transition-new(root) {
+  z-index: 2;
+}
+/* Navegadores sin View Transitions: fundido suave de colores */
+.tema-cambiando,
+.tema-cambiando *,
+.tema-cambiando *::before,
+.tema-cambiando *::after {
+  transition: background-color 400ms ease, color 400ms ease, border-color 400ms ease, fill 400ms ease !important;
+}
+
+/* Mientras se arrastra una fila para ordenarla (prioridades de la evaluación):
+   no seleccionar texto y mostrar la mano cerrada en toda la página */
+body.arrastrando-fila,
+body.arrastrando-fila * {
+  user-select: none;
+  cursor: grabbing !important;
+}
