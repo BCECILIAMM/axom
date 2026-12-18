@@ -3,7 +3,8 @@
 // editar nombre y rol, desactivar cuentas y restablecer contraseñas.
 // Los socios (ATP, Tricalido) además llevan su organización.
 // Permisos: la administradora elige qué módulos ve cada cuenta (ella ve todo siempre).
-// Las contraseñas temporales se generan al azar para copiarlas y mandarlas por WhatsApp.
+// Alta segura: por defecto se INVITA (enlace de un solo uso para ese correo, vence en 48 h);
+// la contraseña temporal queda como opción. También se ven y se cierran las sesiones abiertas.
 import { ref, computed, onMounted } from 'vue';
 import DataTable from 'primevue/datatable';
 import Column from 'primevue/column';
@@ -74,6 +75,24 @@ const errorCarga = ref('');
 const dialogo = ref(false);
 const editando = ref(null); // null = cuenta nueva
 const formulario = ref({ nombre: '', correo: '', rol: 'coach', organizacion_id: null, permisos: [], clave: '' });
+// Cómo se da acceso a una cuenta nueva
+const MODOS_ALTA = [
+  { valor: 'invitacion', etiqueta: 'Enlace de invitación' },
+  { valor: 'clave', etiqueta: 'Contraseña temporal' },
+];
+const modoAlta = ref('invitacion');
+const invitando = computed(() => !editando.value && modoAlta.value === 'invitacion');
+
+// ---- Invitaciones pendientes y enlace recién creado ----
+const invitaciones = ref([]);
+const dialogoEnlace = ref(false);
+const enlaceNuevo = ref({ correo: '', url: '', expira_en: null });
+
+// ---- Sesiones abiertas de una cuenta ----
+const dialogoSesiones = ref(false);
+const sesionesDe = ref(null); // la cuenta
+const sesiones = ref(null);
+const cerrandoSesiones = ref(false);
 const guardando = ref(false);
 const errorFormulario = ref('');
 
@@ -86,7 +105,11 @@ const restableciendo = ref(false);
 async function cargar() {
   errorCarga.value = '';
   try {
-    [organizaciones.value, usuarios.value] = await Promise.all([api.admin.axom.organizaciones(), api.admin.usuarios()]);
+    [organizaciones.value, usuarios.value, invitaciones.value] = await Promise.all([
+      api.admin.axom.organizaciones(),
+      api.admin.usuarios(),
+      api.admin.invitaciones(),
+    ]);
   } catch (e) {
     if (e.status !== 401) errorCarga.value = e.message;
   }
@@ -116,6 +139,7 @@ function abrirNueva() {
   editando.value = null;
   // Una coach nueva empieza con todo; se le quita lo que no necesite.
   formulario.value = { nombre: '', correo: '', rol: 'coach', organizacion_id: null, permisos: [...todos], clave: generarClave() };
+  modoAlta.value = 'invitacion';
   errorFormulario.value = '';
   dialogo.value = true;
 }
@@ -136,8 +160,9 @@ function abrirEditar(u) {
 
 const formularioValido = computed(() => {
   const f = formulario.value;
-  if (!f.nombre.trim()) return false;
   if (f.rol === 'socio' && !f.organizacion_id) return false;
+  if (invitando.value) return f.correo.includes('@'); // el nombre lo puede poner la persona
+  if (!f.nombre.trim()) return false;
   if (editando.value) return true;
   return f.correo.includes('@') && f.clave.length >= 10;
 });
@@ -155,6 +180,21 @@ async function guardar() {
         permisos: formulario.value.permisos,
       });
       toast.add({ severity: 'success', summary: 'Cuenta actualizada', life: 2500 });
+    } else if (invitando.value) {
+      const f = formulario.value;
+      const { codigo, invitacion } = await api.admin.invitar({
+        nombre: f.nombre,
+        correo: f.correo,
+        rol: f.rol,
+        organizacion_id: f.organizacion_id,
+        permisos: f.permisos,
+      });
+      enlaceNuevo.value = {
+        correo: invitacion.correo,
+        url: `${location.origin}/entrar?invitacion=${codigo}`,
+        expira_en: invitacion.expira_en,
+      };
+      dialogoEnlace.value = true;
     } else {
       await api.admin.crearUsuario(formulario.value);
       toast.add({
@@ -221,6 +261,68 @@ async function restablecer() {
 
 const soyYo = (u) => u.id === sesion.usuario?.id;
 
+// ---- Invitaciones ----
+function cancelarInvitacion(inv) {
+  confirm.require({
+    header: 'Cancelar invitación',
+    message: `¿Cancelar la invitación de ${inv.correo}? El enlace dejará de servir.`,
+    icon: 'pi pi-exclamation-triangle',
+    rejectProps: { label: 'No', severity: 'secondary', outlined: true },
+    acceptProps: { label: 'Cancelar invitación', severity: 'danger' },
+    accept: async () => {
+      try {
+        await api.admin.cancelarInvitacion(inv.id);
+        cargar();
+      } catch (e) {
+        avisarError(e, 'No se pudo cancelar');
+      }
+    },
+  });
+}
+
+// ---- Sesiones ----
+// "Mozilla/5.0 (iPhone ...) ... Safari" -> "Safari en iPhone"
+function dispositivo(ua) {
+  if (!ua) return 'Dispositivo desconocido';
+  const sistema = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android'
+    : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'otro sistema';
+  const navegador = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox'
+    : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Navegador';
+  return `${navegador} en ${sistema}`;
+}
+
+async function abrirSesiones(u) {
+  sesionesDe.value = u;
+  sesiones.value = null;
+  dialogoSesiones.value = true;
+  try {
+    sesiones.value = await api.admin.sesionesDe(u.id);
+  } catch (e) {
+    dialogoSesiones.value = false;
+    avisarError(e, 'No se pudieron cargar sus sesiones');
+  }
+}
+
+async function cerrarSesiones() {
+  const u = sesionesDe.value;
+  cerrandoSesiones.value = true;
+  try {
+    await api.admin.cerrarSesionesDe(u.id);
+    dialogoSesiones.value = false;
+    toast.add({
+      severity: 'success',
+      summary: 'Sesiones cerradas',
+      detail: soyYo(u) ? 'Se cerraron tus otras sesiones; esta sigue abierta.' : `${u.nombre} tendrá que volver a entrar con su contraseña.`,
+      life: 5000,
+    });
+    cargar();
+  } catch (e) {
+    avisarError(e, 'No se pudieron cerrar');
+  } finally {
+    cerrandoSesiones.value = false;
+  }
+}
+
 // ---- Ver como (ojito) ----
 // Abre el Monitor tal como lo ve esa cuenta, sin su contraseña. Lo que se agregue o cambie
 // mientras tanto se guarda con la cuenta de la administradora.
@@ -248,7 +350,7 @@ onMounted(cargar);
         <h1>Usuarios</h1>
         <p>Cuentas que pueden entrar al Monitor.</p>
       </div>
-      <Button label="Nueva cuenta" icon="pi pi-user-plus" @click="abrirNueva" />
+      <Button label="Invitar a alguien" icon="pi pi-user-plus" @click="abrirNueva" />
     </header>
 
     <Message v-if="errorCarga" severity="error">{{ errorCarga }}</Message>
@@ -264,7 +366,7 @@ onMounted(cargar);
       <Column field="correo" header="Correo" />
       <Column header="Rol">
         <template #body="{ data }">
-          <Tag :value="etiquetaRol(data)" :severity="data.rol === 'admin' ? 'info' : 'secondary'" rounded />
+          <Tag :value="etiquetaRol(data)" :severity="data.rol === 'admin' ? 'contrast' : 'secondary'" rounded />
         </template>
       </Column>
       <Column header="Puede ver">
@@ -281,6 +383,20 @@ onMounted(cargar);
       <Column header="Último acceso">
         <template #body="{ data }">
           <span class="tenue">{{ data.ultimo_acceso ? fechaHora(data.ultimo_acceso) : 'Nunca' }}</span>
+        </template>
+      </Column>
+      <Column header="Sesiones">
+        <template #body="{ data }">
+          <Button
+            :label="data.sesiones_abiertas === 1 ? '1 abierta' : `${data.sesiones_abiertas ?? 0} abiertas`"
+            icon="pi pi-desktop"
+            severity="secondary"
+            text
+            size="small"
+            :disabled="!data.sesiones_abiertas"
+            :title="`Ver desde dónde entra ${data.nombre}`"
+            @click="abrirSesiones(data)"
+          />
         </template>
       </Column>
       <Column header="" class="col-acciones">
@@ -315,16 +431,42 @@ onMounted(cargar);
       </Column>
     </DataTable>
 
+    <!-- Invitaciones que todavía no se usan -->
+    <section v-if="invitaciones.length" class="pendientes" aria-labelledby="titulo-pendientes">
+      <h2 id="titulo-pendientes">Invitaciones pendientes</h2>
+      <p class="tenue">Cada enlace sirve una sola vez, solo para ese correo, y vence a las 48 horas.</p>
+      <ul>
+        <li v-for="inv in invitaciones" :key="inv.id">
+          <div>
+            <strong>{{ inv.nombre || inv.correo }}</strong>
+            <span v-if="inv.nombre" class="tenue"> · {{ inv.correo }}</span>
+            <div class="tenue pequeno">{{ etiquetaRol(inv) }} · vence {{ fechaHora(inv.expira_en) }}</div>
+          </div>
+          <Button icon="pi pi-times" label="Cancelar" severity="danger" text size="small" @click="cancelarInvitacion(inv)" />
+        </li>
+      </ul>
+    </section>
+
     <!-- Crear / editar cuenta -->
     <Dialog
       v-model:visible="dialogo"
       modal
-      :header="editando ? 'Editar cuenta' : 'Nueva cuenta'"
+      :header="editando ? 'Editar cuenta' : 'Invitar a alguien'"
       :style="{ width: '34rem' }"
       :breakpoints="{ '575px': '95vw' }"
     >
       <form class="formulario" @submit.prevent="guardar">
-        <label for="u-nombre" class="etiqueta">Nombre</label>
+        <template v-if="!editando">
+          <span class="etiqueta">Cómo le das acceso</span>
+          <SelectButton v-model="modoAlta" :options="MODOS_ALTA" option-label="etiqueta" option-value="valor" :allow-empty="false" aria-label="Cómo le das acceso" />
+          <small class="tenue">
+            {{ invitando
+              ? 'Recomendado: le mandas un enlace que solo sirve una vez y solo para ese correo. Ella elige su contraseña.'
+              : 'Tú eliges la contraseña y se la mandas. Úsalo solo si no puede abrir el enlace.' }}
+          </small>
+        </template>
+
+        <label for="u-nombre" class="etiqueta">Nombre{{ invitando ? ' (opcional)' : '' }}</label>
         <InputText id="u-nombre" v-model="formulario.nombre" maxlength="100" fluid />
 
         <label for="u-correo" class="etiqueta">Correo</label>
@@ -380,7 +522,7 @@ onMounted(cargar);
           </small>
         </fieldset>
 
-        <template v-if="!editando">
+        <template v-if="!editando && !invitando">
           <label for="u-clave" class="etiqueta">Contraseña temporal</label>
           <div class="fila-clave">
             <InputText id="u-clave" v-model="formulario.clave" fluid class="clave" />
@@ -394,7 +536,55 @@ onMounted(cargar);
       </form>
       <template #footer>
         <Button label="Cancelar" severity="secondary" text @click="dialogo = false" />
-        <Button :label="editando ? 'Guardar' : 'Crear cuenta'" icon="pi pi-check" :loading="guardando" :disabled="!formularioValido" @click="guardar" />
+        <Button :label="editando ? 'Guardar' : invitando ? 'Crear enlace' : 'Crear cuenta'" :icon="invitando ? 'pi pi-link' : 'pi pi-check'" :loading="guardando" :disabled="!formularioValido" @click="guardar" />
+      </template>
+    </Dialog>
+
+    <!-- Enlace de invitación recién creado -->
+    <Dialog v-model:visible="dialogoEnlace" modal header="Enlace de invitación" :style="{ width: '32rem' }" :breakpoints="{ '575px': '95vw' }">
+      <div class="formulario">
+        <p class="nota">
+          Mándale este enlace a <strong>{{ enlaceNuevo.correo }}</strong> por WhatsApp o correo.
+          Sirve una sola vez (vence el {{ enlaceNuevo.expira_en ? fechaHora(enlaceNuevo.expira_en) : '' }}).
+        </p>
+        <div class="fila-clave">
+          <InputText :model-value="enlaceNuevo.url" readonly aria-label="Enlace de invitación" fluid class="clave" />
+          <Button icon="pi pi-copy" severity="secondary" outlined aria-label="Copiar" title="Copiar" @click="copiar(enlaceNuevo.url, 'Enlace')" />
+        </div>
+        <small class="tenue">Cópialo ahora: por seguridad no se vuelve a mostrar. Si se pierde, crea otro (el anterior deja de servir).</small>
+      </div>
+      <template #footer>
+        <Button label="Listo" icon="pi pi-check" @click="dialogoEnlace = false" />
+      </template>
+    </Dialog>
+
+    <!-- Sesiones abiertas de una cuenta -->
+    <Dialog v-model:visible="dialogoSesiones" modal :header="`Sesiones de ${sesionesDe?.nombre ?? ''}`" :style="{ width: '34rem' }" :breakpoints="{ '575px': '95vw' }">
+      <p v-if="!sesiones" class="tenue">Cargando…</p>
+      <ul v-else class="lista-sesiones">
+        <li v-for="s in sesiones" :key="s.id">
+          <i class="pi pi-desktop" aria-hidden="true" />
+          <div>
+            <strong>{{ dispositivo(s.navegador) }}</strong>
+            <Tag v-if="s.esta" value="Esta sesión" severity="secondary" rounded class="tu" />
+            <div class="tenue pequeno">
+              Abierta {{ fechaHora(s.creado_en) }} · último uso {{ fechaHora(s.ultimo_uso) }}
+              <template v-if="s.ip"> · IP {{ s.ip }}</template>
+            </div>
+          </div>
+        </li>
+        <li v-if="!sesiones.length" class="tenue">No tiene sesiones abiertas.</li>
+      </ul>
+      <template #footer>
+        <Button label="Cerrar" severity="secondary" text @click="dialogoSesiones = false" />
+        <Button
+          :label="sesionesDe && soyYo(sesionesDe) ? 'Cerrar mis otras sesiones' : 'Cerrar todas sus sesiones'"
+          icon="pi pi-sign-out"
+          severity="danger"
+          :loading="cerrandoSesiones"
+          :disabled="!sesiones?.length"
+          @click="cerrarSesiones"
+        />
       </template>
     </Dialog>
 
@@ -441,7 +631,8 @@ onMounted(cargar);
 }
 h1 {
   margin: 0;
-  color: var(--p-primary-color);
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  color: var(--p-text-color);
 }
 .encabezado p {
   margin: 0.25rem 0 0;
@@ -541,5 +732,44 @@ h1 {
 }
 .permiso small {
   font-size: 0.78rem;
+}
+.pequeno {
+  font-size: 0.82rem;
+}
+.pendientes h2 {
+  margin: 0.5rem 0 0;
+  font-size: 1.15rem;
+}
+.pendientes p {
+  margin: 0.2rem 0 0.6rem;
+}
+.pendientes ul,
+.lista-sesiones {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pendientes li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px dashed var(--p-content-border-color);
+  border-radius: 10px;
+}
+.lista-sesiones li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--p-content-border-color);
+}
+.lista-sesiones .pi {
+  margin-top: 0.2rem;
+  color: var(--p-text-muted-color);
 }
 </style>

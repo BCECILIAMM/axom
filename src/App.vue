@@ -37,7 +37,7 @@ const logoAxom = computed(() => (esOscuro.value ? logoAxomOscuro : logoAxomClaro
 const menuAbierto = ref(false);
 const botonMenu = ref();
 const cerrandoSesion = ref(false);
-const inicio = { id: 'home', titulo: 'Inicio', icono: 'pi pi-home', acento: '#17407a', ruta: { name: 'home' } };
+const inicio = { id: 'home', titulo: 'Inicio', icono: 'pi pi-home', acento: '#5b21d6', ruta: { name: 'home' } };
 // El menú sigue el mismo orden que Inicio: de lo general a lo específico, por grupos.
 // Cada quien ve solo los módulos que le dio la administradora. Un socio no tiene Inicio.
 const bloquesMenu = computed(() => {
@@ -323,7 +323,7 @@ async function cerrarSesion() {
   width: 44px;
   height: 44px;
   border: 1px solid rgb(255 255 255 / 0.25);
-  border-radius: 11px;
+  border-radius: var(--radio-chico);
   color: white;
   background: rgb(255 255 255 / 0.08);
 }
@@ -336,12 +336,6 @@ async function cerrarSesion() {
 .boton-cuenta:focus-visible {
   color: white;
   background: rgb(255 255 255 / 0.2);
-}
-.logo-img {
-  transition: transform 300ms cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.logo:hover .logo-img {
-  transform: scale(1.06) rotate(-3deg);
 }
 .logo {
   display: inline-flex;
@@ -377,7 +371,7 @@ async function cerrarSesion() {
   padding: 0;
   overflow: hidden;
   border: 1px solid rgb(255 255 255 / 0.25);
-  border-radius: 11px;
+  border-radius: var(--radio-chico);
   background: rgb(255 255 255 / 0.08);
   color: white;
   transition: background-color 150ms ease;
@@ -393,7 +387,7 @@ async function cerrarSesion() {
 .boton-tema i {
   grid-area: 1 / 1;
   font-size: 1.1rem;
-  transition: transform 500ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 300ms ease;
+  transition: transform 250ms var(--ease-out), opacity 200ms ease;
 }
 /* En claro se ve la luna (ir a oscuro); en oscuro, el sol (ir a claro) */
 .boton-tema .sol { transform: translateY(150%) rotate(-90deg); opacity: 0; color: #ffd84d; }
@@ -421,21 +415,20 @@ async function cerrarSesion() {
 }
 /* Cuentas de AXOM: barra blanca (claro) o negra (oscuro) con su logo y la firma dorado → morado abajo */
 .nav.nav-axom {
-  background:
-    radial-gradient(circle at 88% -90%, rgb(155 48 255 / 0.18), transparent 45%),
-    radial-gradient(circle at 10% 190%, rgb(217 173 69 / 0.14), transparent 40%),
-    var(--axom-superficie);
-  box-shadow: 0 6px 18px -12px rgb(43 43 45 / 0.4);
+  /* Barra lisa: la única nota de color es la firma dorado → morado de abajo */
+  background: var(--axom-superficie);
+  box-shadow: none;
   color: var(--axom-tinta);
 }
 .nav.nav-axom::after {
+  height: 2px;
   background: var(--axom-firma);
   animation: none;
 }
 .nav-axom .boton-menu,
 .nav-axom .boton-tema {
   border-color: var(--axom-borde);
-  background: var(--axom-superficie-2);
+  background: transparent;
   color: var(--axom-tinta);
 }
 .nav-axom .boton-menu:hover,
@@ -489,8 +482,8 @@ async function cerrarSesion() {
 }
 .panel-enlace {
   --acento: var(--p-primary-color);
-  animation: entrar-menu 320ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(60ms + var(--orden, 0) * 30ms) backwards;
-  transition: background-color 150ms ease, transform 150ms ease;
+  /* El menú se abre muchas veces al día: sin cascada de entrada, solo el cambio de color */
+  transition: background-color 150ms ease;
   display: grid;
   grid-template-columns: 2rem minmax(0, 1fr);
   align-items: center;
@@ -498,51 +491,41 @@ async function cerrarSesion() {
   min-height: 44px;
   padding: 0.35rem 0.6rem;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--radio-chico);
   color: var(--p-text-color);
   font-size: 0.95rem;
   font-weight: 600;
   text-decoration: none;
 }
-.panel-enlace:hover {
-  background: color-mix(in srgb, var(--acento) 6%, var(--p-content-background));
-  transform: translateX(3px);
+@media (hover: hover) and (pointer: fine) {
+  .panel-enlace:hover {
+    background: color-mix(in srgb, var(--acento) 6%, var(--p-content-background));
+  }
 }
 .panel-enlace.seleccionado {
   border-color: color-mix(in srgb, var(--acento) 20%, var(--p-content-background));
   background: color-mix(in srgb, var(--acento) 8%, var(--p-content-background));
   color: var(--acento);
 }
-@keyframes entrar-menu {
-  from { opacity: 0; transform: translateX(-12px); }
-}
 .panel-icono {
   display: grid;
   width: 2rem;
   height: 2rem;
   place-items: center;
-  border-radius: 8px;
+  border-radius: var(--radio-chico);
   background: color-mix(in srgb, var(--acento) 10%, var(--p-content-background));
   color: var(--acento);
-  transition: transform 250ms cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.panel-enlace:hover .panel-icono {
-  transform: scale(1.1) rotate(-6deg);
 }
 .seleccionado .panel-icono {
   background: var(--acento);
   color: white;
 }
 @media (prefers-reduced-motion: reduce) {
-  .nav::after,
-  .panel-enlace {
+  .nav::after {
     animation: none;
   }
-  .panel-enlace,
-  .panel-icono,
-  .boton-tema i,
-  .logo-img {
-    transition: none;
+  .boton-tema i {
+    transition: opacity 150ms ease;
   }
 }
 /* Modo oscuro: los colores de cada módulo se aclaran para leerse sobre el fondo */
@@ -574,8 +557,8 @@ async function cerrarSesion() {
 }
 .perfil-avatar {
   flex: none;
-  background: #e5f6ec;
-  color: #215c3d;
+  background: var(--p-primary-100);
+  color: var(--p-primary-800);
   font-weight: 700;
 }
 .perfil-nombre {

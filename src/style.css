@@ -5,8 +5,8 @@
 body {
   margin: 0;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  background: #f1f5f9;
-  color: #0f172a;
+  background: #f7f7f5;
+  color: #1d1c1a;
 }
 button {
   cursor: pointer;
@@ -14,7 +14,7 @@ button {
   border: none;
   border-radius: 6px;
   padding: 0.5rem 0.9rem;
-  background: #2563eb;
+  background: #5b21d6;
   color: white;
 }
 button:disabled {
@@ -22,82 +22,114 @@ button:disabled {
   cursor: not-allowed;
 }
 button.secundario {
-  background: #7c3aed;
+  background: #2b2b2d;
 }
 input {
   font: inherit;
   padding: 0.5rem;
-  border: 1px solid #cbd5e1;
+  border: 1px solid #cac8c3;
   border-radius: 6px;
 }
 
 /* ------------------------------------------------------------------
-   Toques visuales de todo el Monitor
+   Sistema visual del Monitor AXOM
+   (guías de diseño: «taste» de Senlin y las de diseño de interfaces de Emil Kowalski)
+
+   - Barlow para leer y Saira Condensed (de marcador deportivo) para títulos y cifras,
+     igual que la app de atletas. Cifras con números tabulares (no «bailan»).
+   - Superficies planas: fondo liso, tarjetas con borde de 1px y sin sombra ni brillos.
+     La profundidad la da el contraste entre fondo y tarjeta, no los resplandores.
+   - Movimiento corto y con propósito: solo opacidad y transform, salida rápida
+     (curva ease-out fuerte), nada que se mueva solo ni en bucle.
    ------------------------------------------------------------------ */
-body {
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  /* Fondo con un leve resplandor azul y verde de la marca */
-  background:
-    radial-gradient(1200px 500px at 100% -10%, rgb(61 220 132 / 0.07), transparent 60%),
-    radial-gradient(900px 500px at -10% 0%, rgb(23 64 122 / 0.07), transparent 60%),
-    #f1f5f9;
-  background-attachment: fixed;
-  -webkit-font-smoothing: antialiased;
-}
-/* PrimeVue usa su propia fuente en algunos componentes: que todos usen la misma */
 :root {
-  --p-font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --fuente: 'Barlow', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --fuente-titulo: 'Saira Condensed', 'Arial Narrow', var(--fuente); /* deportiva: títulos y cifras */
+  --p-font-family: var(--fuente); /* PrimeVue usa su propia fuente en algunos componentes */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --radio: 10px;      /* tarjetas y paneles */
+  --radio-chico: 6px; /* botones y campos */
+}
+body {
+  font-family: var(--fuente);
+  font-size: 15px;
+  background: var(--fondo-pagina);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'tnum' 1; /* cifras del mismo ancho en tablas y tarjetas */
+}
+h1,
+h2 {
+  font-family: var(--fuente-titulo);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
 }
 h1 {
-  letter-spacing: -0.025em;
+  line-height: 1.05;
 }
 ::selection {
-  background: #b9f3cd;
-  color: #0b2a52;
+  background: var(--p-primary-100);
+  color: var(--p-primary-900);
+}
+:focus-visible {
+  outline: 2px solid var(--p-primary-color);
+  outline-offset: 2px;
 }
 
-/* Cambio de pantalla: la que sale se desvanece rápido y la nueva sube suavemente */
+/* Cambio de pantalla: la nueva aparece rápido; la que sale, más rápido aún */
 .pagina-enter-active {
-  transition: opacity 260ms ease, transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out);
 }
 .pagina-leave-active {
-  transition: opacity 120ms ease;
+  transition: opacity 100ms ease;
 }
 .pagina-enter-from {
   opacity: 0;
-  transform: translateY(10px);
+  transform: translateY(6px);
 }
 .pagina-leave-to {
   opacity: 0;
 }
 
-/* Tarjetas y tablas de PrimeVue: un poco más suaves */
+/* Tarjetas, diálogos y botones de PrimeVue */
 .p-card {
-  border-radius: 16px;
-  transition: transform 200ms ease, box-shadow 200ms ease;
+  border: 1px solid var(--p-content-border-color);
+  border-radius: var(--radio);
+  box-shadow: none;
 }
-.p-card:hover {
-  box-shadow: 0 10px 24px -12px rgb(11 42 82 / 0.25);
+.p-dialog {
+  border-radius: var(--radio);
 }
 .p-button {
-  transition: transform 120ms ease, background-color 150ms ease, box-shadow 150ms ease;
+  border-radius: var(--radio-chico);
+  font-weight: 600;
+  transition: transform 160ms var(--ease-out), background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 .p-button:active:not(:disabled) {
   transform: scale(0.97);
 }
-.p-dialog {
-  border-radius: 16px;
+.p-tag {
+  border-radius: 4px;
+  font-weight: 600;
+}
+.p-datatable .p-datatable-thead > tr > th {
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
-/* Quien pidió menos movimiento en su sistema no ve animaciones */
+/* Quien pidió menos movimiento en su sistema no ve desplazamientos */
 @media (prefers-reduced-motion: reduce) {
   .pagina-enter-active,
-  .pagina-leave-active,
-  .p-card,
-  .p-button {
-    transition: none;
+  .pagina-leave-active {
+    transition: opacity 120ms ease;
   }
   .pagina-enter-from {
+    transform: none;
+  }
+  .p-button:active:not(:disabled) {
     transform: none;
   }
 }
@@ -108,43 +140,36 @@ h1 {
    o de los tonos 50/100/200 de la paleta.
    ------------------------------------------------------------------ */
 :root {
-  --fondo-pagina: #f1f5f9;
-  --fondo-suave: var(--p-primary-50);   /* tinte azul muy claro (filas elegidas, avisos) */
+  --fondo-pagina: #f7f7f5;
+  --fondo-suave: var(--p-primary-50);   /* tinte morado muy claro (filas elegidas, avisos) */
   --fondo-suave-2: var(--p-primary-100);
   --borde-suave: var(--p-primary-200);
   --fondo-gris: var(--p-surface-50);
   --fondo-gris-2: var(--p-surface-100);
   --fondo-gris-3: var(--p-surface-200);
   --fondo-verde: var(--p-green-50);
-  --texto-azul: #17407a;                /* títulos y datos en azul actiVida */
-  --texto-azul-tenue: #465d76;
+  --texto-azul: #1d1c1a;                /* títulos y datos (antes azul actiVida; ahora tinta AXOM) */
+  --texto-azul-tenue: #5e5c58;
 }
 :root.modo-oscuro {
-  --fondo-pagina: #070d18;
-  --fondo-suave: rgb(122 157 208 / 0.12);
-  --fondo-suave-2: rgb(122 157 208 / 0.2);
-  --borde-suave: rgb(122 157 208 / 0.4);
+  --fondo-pagina: #18171e; /* noche AXOM: carbón violáceo, no negro */
+  --fondo-suave: rgb(184 156 247 / 0.1);
+  --fondo-suave-2: rgb(184 156 247 / 0.16);
+  --borde-suave: rgb(184 156 247 / 0.35);
   --fondo-gris: rgb(255 255 255 / 0.04);
   --fondo-gris-2: rgb(255 255 255 / 0.07);
   --fondo-gris-3: rgb(255 255 255 / 0.12);
   --fondo-verde: rgb(61 220 132 / 0.1);
-  --texto-azul: #a9c1e3;
-  --texto-azul-tenue: #9fb0c8;
+  --texto-azul: #f4f4f5;
+  --texto-azul-tenue: #9f9fa7;
 }
 .modo-oscuro body {
   color: var(--p-text-color);
-  background:
-    radial-gradient(1200px 500px at 100% -10%, rgb(61 220 132 / 0.06), transparent 60%),
-    radial-gradient(900px 500px at -10% 0%, rgb(74 116 180 / 0.12), transparent 60%),
-    var(--fondo-pagina);
-  background-attachment: fixed;
+  background: var(--fondo-pagina);
 }
 .modo-oscuro ::selection {
-  background: #1f6b44;
+  background: var(--p-primary-800);
   color: #ffffff;
-}
-.modo-oscuro .p-card:hover {
-  box-shadow: 0 10px 24px -12px rgb(0 0 0 / 0.6);
 }
 
 /* Efecto al cambiar de modo: el modo nuevo se abre en círculo (la animación la pone tema.js).
@@ -162,7 +187,7 @@ h1 {
 .tema-cambiando *,
 .tema-cambiando *::before,
 .tema-cambiando *::after {
-  transition: background-color 400ms ease, color 400ms ease, border-color 400ms ease, fill 400ms ease !important;
+  transition: background-color 250ms ease, color 250ms ease, border-color 250ms ease, fill 250ms ease !important;
 }
 
 /* Mientras se arrastra una fila para ordenarla (prioridades de la evaluación):

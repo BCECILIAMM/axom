@@ -137,7 +137,7 @@ async function registrar() {
 }
 .encabezado h1 .pi {
   font-size: 1.3rem;
-  color: #9b30ff;
+  color: var(--p-primary-color);
 }
 .encabezado p {
   margin: 0;
@@ -158,15 +158,14 @@ async function registrar() {
   margin-top: 1rem;
   padding-block: 0.75rem;
   border: none;
-  background: linear-gradient(100deg, #9b30ff, #5b21d6);
-  box-shadow: 0 10px 24px rgb(91 33 214 / 0.28);
+  background: #5b21d6;
   color: #ffffff;
 }
 .boton:not(:disabled):hover {
-  background: linear-gradient(100deg, #a64bff, #4f1bc0);
+  background: #4c1bb4;
 }
 .formulario :deep(.p-inputtext:enabled:focus) {
-  border-color: #9b30ff;
-  box-shadow: 0 0 0 3px rgb(155 48 255 / 0.15);
+  border-color: #5b21d6;
+  box-shadow: 0 0 0 3px rgb(91 33 214 / 0.15);
 }
 </style>

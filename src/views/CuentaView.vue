@@ -139,7 +139,8 @@ async function cambiar() {
 }
 h1 {
   margin: 0;
-  color: var(--p-primary-color);
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  color: var(--p-text-color);
 }
 .datos {
   display: grid;

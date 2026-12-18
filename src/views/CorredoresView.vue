@@ -400,7 +400,8 @@ onMounted(cargar);
 }
 h1 {
   margin: 0;
-  color: var(--p-primary-color);
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  color: var(--p-text-color);
 }
 .encabezado {
   display: flex;
@@ -436,16 +437,14 @@ h1 {
   gap: 0.2rem;
   padding: 0.85rem 1rem;
   border: 1px solid var(--p-content-border-color);
-  border-top: 4px solid var(--color-nivel) !important;
-  border-radius: 12px;
+  border-radius: var(--radio);
   background: var(--p-content-background);
   color: var(--p-text-color) !important;
   text-align: left;
 }
 .resumen-item.activo {
   border-color: var(--p-primary-color);
-  border-top-color: var(--color-nivel);
-  box-shadow: 0 0 0 1px var(--p-primary-color);
+  box-shadow: inset 0 0 0 1px var(--p-primary-color);
 }
 .resumen-etiqueta {
   display: inline-flex;
@@ -455,7 +454,9 @@ h1 {
   color: var(--p-text-muted-color);
 }
 .resumen-item strong {
-  font-size: 1.6rem;
+  font-family: var(--fuente-titulo);
+  font-size: 1.9rem;
+  line-height: 1;
 }
 .punto {
   width: 9px;

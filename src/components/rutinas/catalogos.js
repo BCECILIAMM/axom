@@ -1,12 +1,12 @@
 // Catálogos y ayudantes del módulo de Rutinas.
 // (El backend valida las mismas listas en backend/src/services/rutinas.js)
 
-// Niveles en orden. El color es un azul de claro a oscuro (paleta "ordinal"
-// validada con la guía de visualización); el nombre siempre va escrito al lado.
+// Niveles en orden. El color es el morado de AXOM de claro a oscuro (paleta "ordinal":
+// un solo tono que se oscurece con el nivel); el nombre siempre va escrito al lado.
 export const NIVELES = [
-  { valor: 'principiante', etiqueta: 'Principiante', color: '#86b6ef' },
-  { valor: 'intermedio', etiqueta: 'Intermedio', color: '#2a78d6' },
-  { valor: 'avanzado', etiqueta: 'Avanzado', color: '#104281' },
+  { valor: 'principiante', etiqueta: 'Principiante', color: '#b89cf7' },
+  { valor: 'intermedio', etiqueta: 'Intermedio', color: '#7537e6' },
+  { valor: 'avanzado', etiqueta: 'Avanzado', color: '#3d1691' },
 ];
 
 // No todo es correr: algunos días tocan clase en ATP Energy, gimnasio o ejercicio en casa.

@@ -19,9 +19,9 @@ const CorredoresView = () => import('../views/CorredoresView.vue');
 const CorredorView = () => import('../views/CorredorView.vue');
 const CuentaView = () => import('../views/CuentaView.vue');
 const UsuariosView = () => import('../views/UsuariosView.vue');
-const RegistroUsuarioView = () => import('../views/RegistroUsuarioView.vue');
 const EvaluacionesView = () => import('../views/EvaluacionesView.vue');
 const EvaluacionView = () => import('../views/EvaluacionView.vue');
+const AtletaView = () => import('../views/AtletaView.vue');
 
 const routes = [
   // Iniciar sesión (sin menú)
@@ -37,8 +37,8 @@ const routes = [
 
   // Mi cuenta y administración de usuarios (esta última, solo administradoras)
   { path: '/cuenta', name: 'cuenta', component: CuentaView },
-  // Registrar un usuario nuevo: cualquier cuenta con sesión (entra como coach con Evaluaciones AXOM)
-  { path: '/usuarios/nuevo', name: 'usuario-nuevo', component: RegistroUsuarioView },
+  // Ya no hay registro abierto: las cuentas nuevas entran solo con invitación de la administradora
+  // (Usuarios > Invitar). El enlace abre /entrar?invitacion=<código>.
   { path: '/usuarios', name: 'usuarios', component: UsuariosView, meta: { soloAdmin: true } },
 
   { path: '/corredores', name: 'corredores', component: CorredoresView, meta: { modulo: 'corredores' } },
@@ -46,6 +46,8 @@ const routes = [
 
   // Evaluaciones AXOM (lactato, fuerza y técnica de carrera).
   { path: '/evaluaciones', name: 'evaluaciones', component: EvaluacionesView, meta: { modulo: 'evaluaciones' } },
+  // Perfil del atleta: sus datos y el resultado de cada evaluación
+  { path: '/evaluaciones/atletas/:id(\\d+)', name: 'atleta', component: AtletaView, props: true, meta: { modulo: 'evaluaciones' } },
   { path: '/evaluaciones/:id(\\d+)', name: 'evaluacion', component: EvaluacionView, props: true, meta: { modulo: 'evaluaciones' } },
 ];
 

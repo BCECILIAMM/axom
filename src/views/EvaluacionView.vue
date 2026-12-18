@@ -18,11 +18,12 @@ import { useToast } from 'primevue/usetoast';
 import EnlaceVolver from '../components/EnlaceVolver.vue';
 import CampoFecha from '../components/CampoFecha.vue';
 import CampoRitmo from '../components/evaluaciones/CampoRitmo.vue';
+import CapturaLactato from '../components/evaluaciones/CapturaLactato.vue';
 import GraficaLactato from '../components/evaluaciones/GraficaLactato.vue';
 import {
   areaDeMejora, sugerirPrioridades,
   HALLAZGOS_TECNICA, MOMENTOS, NIVELES_GENERALES, NIVELES_UMBRAL, PERFILES, PRUEBAS_FUERZA,
-  colorNivelGeneral, completar, momentoDe, dentroDelRango, kmhARitmo, ritmoATexto, sugerirPista, tiempoDistancia, zonasDeUmbral,
+  MODELOS_ZONAS, colorNivelGeneral, completar, momentoDe, dentroDelRango, ritmoATexto, sugerirPista, tiempoDistancia, zonasDeLactato,
 } from '../components/evaluaciones/catalogos.js';
 import { anteriorDe, compararEvaluaciones, numero, textoCualidad, textoFuerza, textoTecnica, textoUmbral } from '../components/evaluaciones/comparar.js';
 import { fechaCorta } from '../components/rutinas/catalogos.js';
@@ -60,12 +61,41 @@ const guardando = ref(false);
 const permitirSalir = ref(false);
 
 const copiar = (v) => JSON.parse(JSON.stringify(v));
-const hayCambios = computed(() => ev.value && JSON.stringify(ev.value) !== JSON.stringify(completar(guardada.value)));
+// JSON con las llaves ordenadas: así el orden en que se crearon los campos no cuenta como cambio
+const estable = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x)
+  ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]]))
+  : x));
+// Lo que se manda al servidor: solo las tomas con velocidad y lactato. Las que van a medias
+// (por ejemplo, ya con esfuerzo y FC pero el lactato aún no sale) se quedan en pantalla y en
+// el borrador de la tablet, y se guardan solas en cuanto se completan.
+const tomaCompleta = (e) => Number.isFinite(e.kmh) && Number.isFinite(e.mmol);
+function paraGuardar(e) {
+  const datos = copiar(e);
+  datos.lactato.escalones = datos.lactato.escalones.filter(tomaCompleta)
+    .map((t) => ({ kmh: t.kmh, mmol: t.mmol, pe: t.pe ?? null, fc: t.fc ?? null }));
+  return datos;
+}
+// ¿Hay algo que todavía no está en el servidor?
+// Se compara con lo último que el servidor aceptó TAL COMO SE MANDÓ (no con lo que devuelve):
+// el servidor redondea (FC umbral a 2 decimales), quita espacios y cambia '' por null, y eso
+// hacía que siempre pareciera haber cambios y «Mostrar en su app» nunca se habilitara.
+const huellaGuardada = ref('');
+const huellaPantalla = ref(''); // igual, pero con las tomas a medias (para el borrador de la tablet)
+const hayCambios = computed(() => Boolean(ev.value && guardada.value)
+  && estable(paraGuardar(ev.value)) !== huellaGuardada.value);
+// ¿Lo que hay en pantalla es distinto de lo guardado, contando las tomas a medias? (para el borrador)
+const difiereDeLoGuardado = computed(() => Boolean(ev.value && guardada.value)
+  && estable(ev.value) !== huellaPantalla.value);
 
 async function cargar() {
   try {
     guardada.value = await api.admin.evaluaciones.obtener(props.id);
     ev.value = completar(copiar(guardada.value));
+    huellaGuardada.value = estable(paraGuardar(completar(guardada.value)));
+    huellaPantalla.value = estable(completar(guardada.value));
+    recuperarBorrador();
+    // Prueba de lactato sin empezar: buscamos la anterior para ofrecer su protocolo
+    if (!ev.value.lactato.escalones.length && anterior.value === undefined) cargarAnterior();
     if (!esSocio.value) await cargarOrganizaciones();
   } catch (e) {
     if (e.status !== 401) errorCarga.value = e.status === 404 ? 'Esta evaluación ya no existe.' : e.message;
@@ -140,34 +170,104 @@ const filasAvance = computed(() => {
 // Un socio no cambia lo que el atleta ya ve en su app.
 const soloLectura = computed(() => esSocio.value && guardada.value?.publicada);
 
+// ---- Guardado automático ----
+// Cada cambio se guarda solo, un momento después de dejar de escribir. No reemplaza lo que hay
+// en pantalla (así no se pierde lo que se escriba mientras viaja al servidor).
+// Si el servidor rechaza algo (por ejemplo, un número fuera de rango), se avisa en la barra de abajo
+// y se vuelve a intentar con el siguiente cambio.
+const ESPERA_GUARDADO = 1200; // ms
+const errorGuardado = ref('');
+let esperaGuardado = null;
+let pendiente = false;
 async function guardar() {
-  if (guardando.value) return;
-  const ok = await confirmar(confirm, {
-    titulo: 'Guardar cambios',
-    mensaje: `¿Guardar los cambios en la evaluación de ${guardada.value.corredor_nombre}?`,
-    boton: 'Guardar',
-    peligro: false,
-  });
-  if (!ok) return;
+  clearTimeout(esperaGuardado);
+  if (!ev.value || soloLectura.value || !hayCambios.value) return;
+  if (guardando.value) { pendiente = true; return; }
   guardando.value = true;
   try {
-    guardada.value = await api.admin.evaluaciones.guardar(props.id, ev.value);
-    ev.value = completar(copiar(guardada.value));
-    toast.add({ severity: 'success', summary: 'Evaluación guardada', life: 2500 });
+    const enviado = paraGuardar(ev.value);
+    const huella = estable(enviado);
+    const pantalla = estable(ev.value);
+    guardada.value = await api.admin.evaluaciones.guardar(props.id, enviado);
+    huellaGuardada.value = huella;
+    huellaPantalla.value = pantalla;
+    errorGuardado.value = '';
+    guardarBorrador();
   } catch (e) {
-    if (e.status !== 401) toast.add({ severity: 'error', summary: 'No se pudo guardar', detail: e.message, life: 6000 });
+    if (e.status !== 401) errorGuardado.value = e.message || 'No se pudo guardar.';
   } finally {
     guardando.value = false;
   }
+  if (pendiente) { pendiente = false; await guardar(); }
 }
-async function descartar() {
-  const ok = await confirmar(confirm, {
-    titulo: 'Descartar cambios',
-    mensaje: 'Se perderán los cambios que no has guardado. ¿Descartarlos?',
-    boton: 'Descartar',
-  });
-  if (ok) ev.value = completar(copiar(guardada.value));
+// Al cargar no hay cambios, así que guardar() no hace nada; al escribir, espera y guarda.
+watch(ev, () => {
+  clearTimeout(esperaGuardado);
+  esperaGuardado = setTimeout(guardar, ESPERA_GUARDADO);
+}, { deep: true });
+// ---- Dónde está el dato que el servidor rechazó ----
+// Del mensaje del servidor (services/evaluaciones.js) sale la pestaña y el campo: se marca en rojo
+// y «Ver dónde» lleva hasta él.
+const fila = (m) => Number(m[1]) - 1;
+const UBICACIONES = [
+  [/^Escalón (\d+): la velocidad/, 'lactato', (m) => `[data-fila="${fila(m)}"][data-col="kmh"]`],
+  [/^Escalón (\d+): el lactato/, 'lactato', (m) => `[data-fila="${fila(m)}"][data-col="mmol"]`],
+  [/^Escalón (\d+): el esfuerzo/, 'lactato', (m) => `[data-fila="${fila(m)}"][data-col="pe"]`],
+  [/^Escalón (\d+): el pulso/, 'lactato', (m) => `[data-fila="${fila(m)}"][data-col="fc"]`],
+  [/^Escalón (\d+)/, 'lactato', (m) => `[data-fila="${fila(m)}"][data-col="mmol"]`],
+  [/velocidad inicial/, 'lactato', () => '[data-campo="kmh_inicial"]'],
+  [/incremento/, 'lactato', () => '[data-campo="incremento"]'],
+  [/FC media/, 'lactato', () => '[data-campo="fc_media"]'],
+  [/FC máxima/, 'lactato', () => '[data-campo="fc_max"]'],
+  [/FC umbral/, 'lactato', () => '#ev-fc-umbral'],
+  [/umbral debe/, 'lactato', () => '#ev-umbral'],
+  [/interpretación/, 'lactato', () => '#ev-interpretacion'],
+  [/objetivo/, null, () => '#ev-objetivo'],
+  [/^Pista, fila (\d+)/, 'pista', (m) => `#pista-min-${fila(m)}`],
+  [/^Técnica, hallazgo (\d+)/, 'tecnica', (m) => `#t-valor-${fila(m)}`],
+  [/fuerza/, 'fuerza', () => null],
+  [/estrellas|nivel de umbral|nivel general|área de mejora/, 'calificacion', () => null],
+  [/prioridad/, 'prioridades', () => null],
+];
+function ubicarError(mensaje = '') {
+  for (const [patron, enSeccion, selector] of UBICACIONES) {
+    const m = mensaje.match(patron);
+    if (m) return { seccion: enSeccion, selector: selector(m) };
+  }
+  return null;
 }
+const ubicacionError = computed(() => ubicarError(errorGuardado.value));
+let marcado = null;
+function quitarMarca() {
+  marcado?.classList.remove('campo-con-error');
+  marcado = null;
+}
+async function marcarError(llevar) {
+  const u = ubicacionError.value;
+  quitarMarca();
+  if (!u) return;
+  if (llevar && u.seccion && seccion.value !== u.seccion) seccion.value = u.seccion;
+  await nextTick();
+  const el = u.selector ? document.querySelector(u.selector) : null;
+  if (el) {
+    el.classList.add('campo-con-error');
+    marcado = el;
+  }
+  if (!llevar) return;
+  (el ?? document.querySelector('.secciones'))?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  el?.focus({ preventScroll: true });
+}
+// Se marca en rojo en cuanto llega el error (sin mover la pantalla) y se quita al guardar bien.
+watch(errorGuardado, () => marcarError(false));
+watch(seccion, () => { if (errorGuardado.value) marcarError(false); });
+
+const textoEstado = computed(() => {
+  if (soloLectura.value) return 'Solo lectura';
+  if (guardando.value) return 'Guardando…';
+  if (errorGuardado.value) return `No se guardó: ${errorGuardado.value}`;
+  if (hayCambios.value) return 'Cambios por guardar…';
+  return 'Todo guardado';
+});
 
 // ---- Mostrar u ocultar en la app del corredor ----
 // El corredor ve lo que está guardado (no lo que se está editando).
@@ -235,12 +335,10 @@ function eliminar() {
 }
 
 // ---- Lactato ----
+// La captura (tabla, protocolo y umbral) vive en CapturaLactato.vue
 const escalones = computed(() => ev.value.lactato.escalones);
-function agregarEscalon() {
-  const ultimo = escalones.value.at(-1);
-  escalones.value.push({ kmh: ultimo ? ultimo.kmh + 1 : 10, pe: null, mmol: null, fc: null });
-}
-const zonas = computed(() => zonasDeUmbral(ev.value.lactato.umbral_seg));
+const zonas = computed(() => zonasDeLactato(ev.value.lactato));
+const conFc = computed(() => zonas.value.some((z) => z.textoFc));
 
 // ---- Calificación ----
 // El área de mejora se calcula sola cada vez que cambia la calificación.
@@ -389,9 +487,55 @@ async function moverConTeclado(evento, i) {
   listaPrioridades.value?.children[i + paso]?.querySelector('.agarradera')?.focus();
 }
 
+// ---- Borrador en la tablet ----
+// Mientras haya cambios sin guardar, se copian al navegador (localStorage). Si la tablet recarga
+// la pestaña o se cierra el navegador a media prueba, al volver a abrir la evaluación se recuperan.
+// Solo se recupera si nadie la guardó después (mismo `actualizado_en`).
+const CLAVE_BORRADOR = `axom.borrador.evaluacion.${props.id}`;
+function borrarBorrador() {
+  try { localStorage.removeItem(CLAVE_BORRADOR); } catch { /* navegador sin almacenamiento */ }
+}
+function recuperarBorrador() {
+  let borrador = null;
+  try { borrador = JSON.parse(localStorage.getItem(CLAVE_BORRADOR) ?? 'null'); } catch { borrador = null; }
+  if (!borrador?.ev) return;
+  if (borrador.base !== guardada.value.actualizado_en) { borrarBorrador(); return; }
+  ev.value = borrador.ev;
+  toast.add({
+    severity: 'info',
+    summary: 'Recuperamos tu captura',
+    detail: 'Había cambios sin guardar en esta tablet; ya se están guardando.',
+    life: 7000,
+  });
+}
+function guardarBorrador() {
+  if (!ev.value || !guardada.value) return;
+  if (!difiereDeLoGuardado.value) { borrarBorrador(); return; }
+  try {
+    localStorage.setItem(CLAVE_BORRADOR, JSON.stringify({ base: guardada.value.actualizado_en, ev: ev.value, en: Date.now() }));
+  } catch { /* sin espacio: se avisa al salir como siempre */ }
+}
+let esperaBorrador = null;
+watch(ev, () => {
+  clearTimeout(esperaBorrador);
+  esperaBorrador = setTimeout(guardarBorrador, 400);
+}, { deep: true });
+
+// Protocolo de la evaluación anterior (velocidad inicial e incremento) para no volver a escribirlo
+const protocoloAnterior = computed(() => {
+  const l = anterior.value?.lactato;
+  if (!l) return null;
+  const tomas = (l.escalones ?? []).filter((e) => Number.isFinite(e.kmh));
+  const inicial = l.kmh_inicial ?? tomas[0]?.kmh ?? null;
+  const incremento = l.incremento ?? (tomas.length > 1 ? Math.round((tomas[1].kmh - tomas[0].kmh) * 100) / 100 : null);
+  return inicial ? { kmh_inicial: inicial, incremento: incremento > 0 ? incremento : 1 } : null;
+});
+
 // ---- No perder cambios sin guardar ----
-onBeforeRouteLeave(() => {
+onBeforeRouteLeave(async () => {
   if (permitirSalir.value) return true;
+  // Antes de salir se guarda lo que falte; solo se pregunta si no se pudo
+  if (hayCambios.value) await guardar();
   if (hayCambios.value) return preguntarSalirSinGuardar(confirm, 'la evaluación');
 });
 function avisoAlCerrar(evento) {
@@ -479,11 +623,17 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', avisoAlCerrar))
           size="small"
           :loading="publicando"
           :disabled="hayCambios"
-          :title="hayCambios ? 'Guarda los cambios primero' : undefined"
+          :title="hayCambios ? 'Espera a que se guarden los cambios' : undefined"
           @click="cambiarPublicada(true)"
         />
       </div>
-      <small v-if="!esSocio && !guardada.publicada && hayCambios" class="ayuda guarda-primero">Guarda los cambios antes de mostrársela.</small>
+      <!-- Si el servidor rechazó un dato (p. ej. FC fuera de rango), se dice cuál: si no, parecería que se quedó guardando -->
+      <small v-if="!esSocio && !guardada.publicada && hayCambios && errorGuardado" class="ayuda guarda-primero error-guardado">
+        <i class="pi pi-exclamation-triangle" aria-hidden="true" /> No se pudo guardar: {{ errorGuardado }}
+        <button v-if="ubicacionError" type="button" class="ver-donde" @click="marcarError(true)">Ver dónde <i class="pi pi-arrow-down" aria-hidden="true" /></button>
+        <template v-else>Corrígelo y podrás mostrársela.</template>
+      </small>
+      <small v-else-if="!esSocio && !guardada.publicada && hayCambios" class="ayuda guarda-primero">Se está guardando; en cuanto diga «Todo guardado» podrás mostrársela.</small>
 
       <SelectButton v-model="seccion" :options="SECCIONES" option-label="etiqueta" option-value="valor" :allow-empty="false" aria-label="Sección de la evaluación" class="secciones">
         <template #option="{ option }"><i :class="option.icono" aria-hidden="true" /> {{ option.etiqueta }}</template>
@@ -492,32 +642,8 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', avisoAlCerrar))
       <!-- 1. Prueba de lactato -->
       <div v-if="seccion === 'lactato'" class="dos">
         <section class="panel">
-          <h2>Escalones de la prueba</h2>
-          <p class="ayuda">Una fila por escalón: velocidad, esfuerzo percibido (0 a 10), lactato y, si se tomó, el pulso.</p>
-          <div class="escalones">
-            <div class="fila-escalon titulos" aria-hidden="true">
-              <span>km/h</span><span>Ritmo</span><span>Esfuerzo</span><span>mmol/L</span><span>Pulso</span><span />
-            </div>
-            <div v-for="(e, i) in escalones" :key="i" class="fila-escalon">
-              <InputNumber v-model="e.kmh" :aria-label="`Escalón ${i + 1}: velocidad en km/h`" :min="3" :max="30" :max-fraction-digits="1" fluid />
-              <span class="ritmo-auto">{{ e.kmh ? ritmoATexto(kmhARitmo(e.kmh)) : '—' }}</span>
-              <InputNumber v-model="e.pe" :aria-label="`Escalón ${i + 1}: esfuerzo percibido`" :min="0" :max="10" fluid />
-              <InputNumber v-model="e.mmol" :aria-label="`Escalón ${i + 1}: lactato en mmol/L`" :min="0" :max="30" :min-fraction-digits="1" :max-fraction-digits="2" fluid />
-              <InputNumber v-model="e.fc" :aria-label="`Escalón ${i + 1}: pulso`" :min="40" :max="230" placeholder="ppm" fluid />
-              <Button icon="pi pi-trash" severity="secondary" text :aria-label="`Quitar escalón ${i + 1}`" @click="quitarDeLista(escalones, i, `el escalón ${i + 1}${e.kmh ? ` (${e.kmh} km/h)` : ''}`, 'Quitar escalón')" />
-            </div>
-          </div>
-          <Button label="Agregar escalón" icon="pi pi-plus" outlined size="small" class="agregar" :disabled="escalones.length >= 12" @click="agregarEscalon" />
-
-          <div class="umbral">
-            <div>
-              <label for="ev-umbral">Umbral (min/km)</label>
-              <CampoRitmo v-model="ev.lactato.umbral_seg" input-id="ev-umbral" />
-            </div>
-            <p v-if="ev.lactato.umbral_seg" class="ayuda">
-              Equivale a {{ (3600 / ev.lactato.umbral_seg).toFixed(1) }} km/h.
-            </p>
-          </div>
+          <h2>Prueba de lactato</h2>
+          <CapturaLactato :lactato="ev.lactato" :protocolo-anterior="protocoloAnterior" />
           <label for="ev-interpretacion">Interpretación para el atleta</label>
           <Textarea id="ev-interpretacion" v-model="ev.lactato.interpretacion" rows="4" maxlength="3000" auto-resize fluid placeholder="Qué significa su curva, su área de oportunidad y la meta para la siguiente prueba." />
         </section>
@@ -525,15 +651,21 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', avisoAlCerrar))
         <section class="panel">
           <h2>Curva de lactato</h2>
           <GraficaLactato :escalones="escalones" :umbral-seg="ev.lactato.umbral_seg" />
-          <h3>Zonas que verá el atleta</h3>
-          <p v-if="!zonas.length" class="ayuda">Escribe el umbral para calcular sus 5 zonas por ritmo.</p>
-          <ul v-else class="zonas">
+          <div class="titulo-zonas">
+            <h3>Zonas que verá el atleta</h3>
+            <SelectButton v-model="ev.lactato.modelo_zonas" :options="MODELOS_ZONAS" option-label="etiqueta" option-value="valor" :allow-empty="false" size="small" aria-label="Modelo de zonas" />
+          </div>
+          <p v-if="!zonas.length" class="ayuda">Captura la curva o escribe el umbral para calcular sus zonas.</p>
+          <ul v-else class="zonas" :class="{ 'con-fc': conFc }">
+            <li class="titulos" aria-hidden="true"><span>Zona</span><span>Ritmo min/km</span><span v-if="conFc">FC ppm</span></li>
             <li v-for="z in zonas" :key="z.zona">
               <span><i class="cuadro" :style="{ background: z.color }" aria-hidden="true" /><strong>{{ z.zona }}</strong> {{ z.nombre }}</span>
-              <span class="ritmo-zona">{{ z.texto }}</span>
+              <span class="ritmo-zona">{{ z.texto || '—' }}</span>
+              <span v-if="conFc" class="fc-zona">{{ z.textoFc || '—' }}</span>
             </li>
           </ul>
-          <p v-if="zonas.length" class="ayuda">Cada zona es un % de la velocidad del umbral (Z4 = 95 a 100 %), como en el reporte de ATP.</p>
+          <p v-if="zonas.length && ev.lactato.modelo_zonas === 'friel'" class="ayuda">Zonas de Joe Friel: ritmo como % del ritmo umbral y FC como % de la FC umbral, igual que el Excel de ATP.</p>
+          <p v-else-if="zonas.length" class="ayuda">Cada zona es un % de la velocidad del umbral (Z4 = 95 a 100 %), como en el reporte de ATP.</p>
         </section>
       </div>
 
@@ -611,7 +743,10 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', avisoAlCerrar))
             </div>
           </div>
           <span :id="`f-${p.clave}-perfil`" class="etiqueta">Perfil</span>
-          <SelectButton v-model="ev.fuerza[p.clave].perfil" :options="PERFILES" option-label="etiqueta" option-value="valor" :aria-labelledby="`f-${p.clave}-perfil`" class="perfiles" />
+          <SelectButton v-model="ev.fuerza[p.clave].perfil" :options="PERFILES" option-label="etiqueta" option-value="valor" :aria-labelledby="`f-${p.clave}-perfil`" class="perfiles">
+            <!-- Semáforo: verde bien entrenado, amarillo en desarrollo, rojo atención -->
+            <template #option="{ option }"><span class="punto-perfil" :class="`perfil-${option.valor}`" aria-hidden="true" />{{ option.etiqueta }}</template>
+          </SelectButton>
           <label :for="`f-${p.clave}-rec`">Recomendación</label>
           <Textarea :id="`f-${p.clave}-rec`" v-model="ev.fuerza[p.clave].recomendacion" rows="2" maxlength="600" auto-resize fluid />
         </section>
@@ -725,9 +860,12 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', avisoAlCerrar))
       <!-- Barra para guardar (siempre visible abajo) -->
       <div class="barra">
         <Button v-if="!esSocio" label="Eliminar" icon="pi pi-trash" severity="danger" text @click="eliminar" />
-        <span class="estado">{{ hayCambios ? 'Cambios sin guardar' : 'Todo guardado' }}</span>
-        <Button v-if="hayCambios" label="Descartar" severity="secondary" text @click="descartar" />
-        <Button label="Guardar" icon="pi pi-check" :loading="guardando" :disabled="!hayCambios || soloLectura" @click="guardar" />
+        <span class="estado" :class="{ error: errorGuardado }" role="status">
+          <i :class="guardando ? 'pi pi-spin pi-spinner' : errorGuardado ? 'pi pi-exclamation-triangle' : hayCambios ? 'pi pi-clock' : 'pi pi-check-circle'" aria-hidden="true" />
+          {{ textoEstado }}
+          <button v-if="errorGuardado && ubicacionError" type="button" class="ver-donde" @click="marcarError(true)">Ver dónde</button>
+        </span>
+        <Button v-if="errorGuardado" label="Reintentar" icon="pi pi-refresh" size="small" :loading="guardando" @click="guardar" />
       </div>
     </template>
   </section>
@@ -785,14 +923,17 @@ label, .etiqueta { display: block; margin-bottom: 0.25rem; font-weight: 600; }
 .dos { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
 
 /* Lactato */
-.escalones, .pista { display: grid; gap: 0.4rem; }
-.fila-escalon { display: grid; grid-template-columns: 5rem 3.5rem 4.5rem 5.5rem 5rem auto; gap: 0.45rem; align-items: center; }
+.pista { display: grid; gap: 0.4rem; }
 .titulos { font-size: 0.78rem; font-weight: 700; color: var(--p-text-muted-color); }
-.ritmo-auto { font-variant-numeric: tabular-nums; color: var(--p-text-muted-color); }
 .agregar { align-self: flex-start; }
-.umbral { display: flex; align-items: end; gap: 1rem; flex-wrap: wrap; padding-top: 0.5rem; border-top: 1px solid var(--p-content-border-color); }
 .zonas { list-style: none; margin: 0; padding: 0; }
-.zonas li { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.45rem 0; border-bottom: 1px solid var(--p-content-border-color); }
+.zonas li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem; padding: 0.45rem 0; border-bottom: 1px solid var(--p-content-border-color); }
+.zonas.con-fc li { grid-template-columns: minmax(0, 1fr) auto 5.5rem; }
+.zonas li.titulos { font-size: 0.75rem; font-weight: 700; color: var(--p-text-muted-color); padding-bottom: 0.2rem; }
+.zonas li.titulos span:not(:first-child) { text-align: right; }
+.fc-zona { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.titulo-zonas { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; margin-top: 1rem; }
+.titulo-zonas h3 { margin: 0; }
 .cuadro { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 3px; margin-right: 0.45rem; box-shadow: 0 0 0 1px var(--p-content-border-color); }
 .ritmo-zona { background: var(--axom-carbon); color: white; border-radius: 6px; padding: 0.05rem 0.5rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
@@ -817,6 +958,32 @@ label, .etiqueta { display: block; margin-bottom: 0.25rem; font-weight: 600; }
 /* Si una etiqueta ocupa dos renglones, los campos siguen alineados abajo */
 .valores > div, .hallazgo-numeros > div { display: flex; flex-direction: column; justify-content: flex-end; }
 .perfiles { display: flex; flex-wrap: wrap; }
+.error-guardado { color: var(--p-red-600, #b91c1c); font-weight: 600; }
+.ver-donde {
+  display: inline-flex; align-items: center; gap: 0.3rem; margin-left: 0.4rem; padding: 0.15rem 0.6rem;
+  border: 1px solid currentColor; border-radius: var(--radio-chico, 6px); background: transparent;
+  color: var(--p-red-600, #b91c1c); font: inherit; font-weight: 700; cursor: pointer;
+}
+.ver-donde:active { transform: scale(0.97); }
+/* El campo que el servidor rechazó (puede estar dentro de CapturaLactato: por eso global) */
+:global(.campo-con-error) {
+  border-color: var(--p-red-500, #dc2626) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--p-red-500, #dc2626) 28%, transparent) !important;
+  background: color-mix(in srgb, var(--p-red-500, #dc2626) 6%, var(--p-content-background, #fff)) !important;
+}
+/* Perfil de fuerza en semáforo (mismo orden que PERFILES: bien, desarrollo, atención) */
+.perfiles { --perfil-bien: #15803d; --perfil-desarrollo: #eab308; --perfil-atencion: #dc2626; }
+.punto-perfil { display: inline-block; width: 0.55rem; height: 0.55rem; margin-right: 0.45rem; border-radius: 50%; vertical-align: 0.05em; }
+.perfil-bien { background: var(--perfil-bien); }
+.perfil-desarrollo { background: var(--perfil-desarrollo); }
+.perfil-atencion { background: var(--perfil-atencion); }
+.perfiles :deep(.p-togglebutton-checked:nth-child(1)),
+.perfiles :deep(.p-togglebutton-checked:nth-child(1) .p-togglebutton-content) { background: var(--perfil-bien); border-color: var(--perfil-bien); color: #fff; }
+.perfiles :deep(.p-togglebutton-checked:nth-child(2)),
+.perfiles :deep(.p-togglebutton-checked:nth-child(2) .p-togglebutton-content) { background: var(--perfil-desarrollo); border-color: var(--perfil-desarrollo); color: #1d1d1f; }
+.perfiles :deep(.p-togglebutton-checked:nth-child(3)),
+.perfiles :deep(.p-togglebutton-checked:nth-child(3) .p-togglebutton-content) { background: var(--perfil-atencion); border-color: var(--perfil-atencion); color: #fff; }
+.perfiles :deep(.p-togglebutton-checked) .punto-perfil { background: currentColor; opacity: 0.85; }
 
 /* Técnica */
 .atajos { display: flex; flex-wrap: wrap; gap: 0.4rem; }
@@ -879,20 +1046,19 @@ label, .etiqueta { display: block; margin-bottom: 0.25rem; font-weight: 600; }
   padding: 0.7rem max(1rem, calc((100vw - 1200px) / 2 + 1rem)); background: var(--p-content-background);
   border-top: 1px solid var(--p-content-border-color); box-shadow: 0 -6px 18px rgba(11, 52, 102, 0.08);
 }
-.barra .estado { margin-right: auto; margin-left: 0.5rem; color: var(--p-text-muted-color); font-size: 0.9rem; }
+.barra .estado { margin-right: auto; margin-left: 0.5rem; color: var(--p-text-muted-color); font-size: 0.9rem; display: inline-flex; align-items: center; gap: 0.4rem; }
+.barra .estado.error { color: var(--p-red-600, #c62828); font-weight: 600; }
 
 @media (max-width: 900px) {
   .dos, .fuerza { grid-template-columns: minmax(0, 1fr); }
   .generales { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 560px) {
-  .fila-escalon { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; }
-  .fila-escalon .ritmo-auto, .fila-escalon.titulos span:nth-child(2) { display: none; }
   .calificacion { grid-template-columns: minmax(0, 1fr); }
   .valores, .hallazgo-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fila-pista { grid-template-columns: minmax(0, 1fr) 5.5rem 5.5rem auto; }
   .fila-pista .tiempo, .fila-pista.titulos span:nth-child(4) { display: none; }
-  .barra .estado { display: none; }
+  .barra .estado:not(.error) { font-size: 0.8rem; }
   .logo-axom { width: 112px; }
   .cabeza h1 { flex-basis: 100%; padding-left: 0; border-left: 0; font-size: 1.4rem; }
 }

@@ -1,9 +1,23 @@
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
+import { fileURLToPath } from 'node:url';
+
+// Tailwind CSS (gratuito). Si todavía no corres `npm install`, el Monitor abre igual
+// sin las clases de Tailwind y avisa en la terminal.
+let tailwind = null;
+try {
+  tailwind = (await import('@tailwindcss/vite')).default;
+} catch {
+  console.warn('[AXOM] Falta instalar Tailwind: corre `npm install` en la carpeta axom.');
+}
+const sinTailwind = fileURLToPath(new URL('./src/estilos/sin-tailwind.css', import.meta.url));
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), ...(tailwind ? [tailwind()] : [])],
+  resolve: {
+    alias: tailwind ? [] : [{ find: './estilos/tailwind.css', replacement: sinTailwind }],
+  },
   server: {
     // 5273 y no el 5173 por defecto: Windows reserva el rango 5102-5201
     // (exclusión de Hyper-V/WSL) y no deja usar el 5173.

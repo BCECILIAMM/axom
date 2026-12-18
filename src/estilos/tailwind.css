@@ -1,0 +1,31 @@
+/* Tailwind CSS v4 (gratuito) en el Monitor.
+   Solo el tema y las utilidades: sin "preflight" (el reinicio de estilos de Tailwind),
+   para no pisar a PrimeVue ni el diseño que ya tiene el Monitor.
+   Úsalo para acomodar tu propio HTML: flex, grid, gap-4, p-4, text-sm, md:grid-cols-2...
+   Los botones, tablas, campos y diálogos siguen siendo de PrimeVue. */
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+/* dark:... se activa con el modo noche del Monitor (clase .modo-oscuro en <html>) */
+@custom-variant dark (&:where(.modo-oscuro, .modo-oscuro *));
+
+/* Colores y letras de AXOM como clases de Tailwind: bg-axom-morado, text-axom-oro, font-titulo... */
+@theme {
+  --font-sans: 'Barlow', system-ui, sans-serif;
+  --font-titulo: 'Saira Condensed', 'Barlow', system-ui, sans-serif;
+  --color-axom-morado: #5b21d6;
+  --color-axom-morado-hover: #4c1bb4;
+  --color-axom-oro: #d9ad45;
+  --color-axom-oro-texto: #8a6410;
+  --color-axom-tinta: #1d1c1a;
+  --color-axom-fondo: #f7f7f5;
+  --color-axom-borde: #e2e1dd;
+  --color-noche-pagina: #18171e;
+  --color-noche-tarjeta: #211f28;
+  --color-noche-resalte: #2b2a33;
+  --color-noche-borde: #34323d;
+  --color-noche-texto: #f2f1f6;
+  --color-noche-tenue: #a9a7b4;
+  --radius-axom: 10px;
+  --ease-axom: cubic-bezier(0.23, 1, 0.32, 1);
+}

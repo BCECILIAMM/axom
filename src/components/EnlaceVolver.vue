@@ -17,38 +17,31 @@ defineProps({
 </template>
 
 <style scoped>
+/* Enlace para regresar: texto con flecha, sin cápsula ni sombra (no compite con el título) */
 .enlace-volver {
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
-  gap: 0.55rem;
+  gap: 0.4rem;
   width: fit-content;
   max-width: 100%;
-  padding: 0.3rem 0.95rem 0.3rem 0.3rem;
-  border: 1px solid var(--p-content-border-color);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--p-content-background) 85%, transparent);
-  box-shadow: 0 1px 2px rgb(11 42 82 / 0.06);
-  color: var(--p-text-color);
+  min-height: 44px;
+  padding: 0 0.25rem;
+  border-radius: var(--radio-chico);
+  color: var(--p-text-muted-color);
   font-size: 0.875rem;
   font-weight: 600;
   text-decoration: none;
-  transition: border-color 200ms ease, box-shadow 200ms ease, color 200ms ease, background-color 200ms ease;
+  transition: color 150ms ease;
 }
 .flecha {
   flex: none;
   display: grid;
   place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
-  border-radius: 50%;
-  background: var(--fondo-suave);
-  color: var(--p-primary-color);
-  transition: background-color 200ms ease, color 200ms ease;
 }
 .flecha .pi {
-  font-size: 0.75rem;
-  transition: transform 250ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  font-size: 0.8rem;
+  transition: transform 160ms var(--ease-out);
 }
 .texto {
   min-width: 0;
@@ -56,29 +49,18 @@ defineProps({
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.enlace-volver:hover,
 .enlace-volver:focus-visible {
-  border-color: var(--borde-suave);
-  background: var(--p-content-background);
-  box-shadow: 0 6px 16px -8px rgb(11 42 82 / 0.35);
   color: var(--p-primary-color);
 }
-.enlace-volver:hover .flecha,
-.enlace-volver:focus-visible .flecha {
-  background: var(--p-primary-color);
-  color: white;
-}
-.enlace-volver:hover .flecha .pi,
-.enlace-volver:focus-visible .flecha .pi {
-  transform: translateX(-3px);
-}
-.enlace-volver:focus-visible {
-  outline: 3px solid var(--borde-suave);
-  outline-offset: 2px;
+@media (hover: hover) and (pointer: fine) {
+  .enlace-volver:hover {
+    color: var(--p-primary-color);
+  }
+  .enlace-volver:hover .flecha .pi {
+    transform: translateX(-3px);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .enlace-volver,
-  .flecha,
   .flecha .pi {
     transition: none;
   }

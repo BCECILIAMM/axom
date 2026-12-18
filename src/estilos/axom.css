@@ -12,6 +12,7 @@
    D:\Trabajo\AXOM-activida-atp\logos-axom).
    ================================================================== */
 
+:root,
 .pagina-axom {
   --axom-oro-1: #c9952e;
   --axom-oro-2: #f2d77c;
@@ -20,33 +21,32 @@
   --axom-morado-2: #5b21d6;
   --axom-carbon: #2b2b2d;
   --axom-firma: linear-gradient(90deg, var(--axom-oro-1), var(--axom-oro-2) 46%, var(--axom-morado-1) 54%, var(--axom-morado-2));
-  --axom-boton: linear-gradient(100deg, var(--axom-morado-1), var(--axom-morado-2));
+  /* Botón principal: morado liso, sin degradado ni resplandor (el degradado queda solo en la firma) */
+  --axom-boton: var(--axom-morado-2);
   /* Lo que cambia entre claro y oscuro */
   --axom-superficie: #ffffff;
-  --axom-superficie-2: #faf8fd;
+  --axom-superficie-2: #f7f7f5;
   --axom-tinta: #1d1d1f;
-  --axom-borde: #e7e2ef;
+  --axom-borde: #e2e1dd;
   --axom-oro-texto: #8a6410; /* dorado que se lee sobre blanco */
   --axom-morado-texto: #6d28d9;
   --axom-tinte: rgb(155 48 255 / 0.07);
 }
+:root.modo-oscuro,
 .modo-oscuro.pagina-axom {
-  --axom-superficie: #000000;
-  --axom-superficie-2: #121214;
+  /* Noche: carbón con tinte violeta, en capas (página → tarjeta → resalte) */
+  --axom-superficie: #211f28;
+  --axom-superficie-2: #28262f;
   --axom-tinta: #f5f5f7;
-  --axom-borde: #2a2a2f;
+  --axom-borde: #34323d;
   --axom-oro-texto: #f0cf6b;
   --axom-morado-texto: #b98aff;
   --axom-tinte: rgb(155 48 255 / 0.14);
 }
 
-/* Fondo de la página en oscuro: negro con un resplandor dorado y otro morado */
+/* Fondo de la página en oscuro: carbón violáceo liso */
 .modo-oscuro.pagina-axom body {
-  background:
-    radial-gradient(800px 420px at 100% -5%, rgb(155 48 255 / 0.12), transparent 60%),
-    radial-gradient(700px 400px at -10% 25%, rgb(217 173 69 / 0.07), transparent 60%),
-    #050506;
-  background-attachment: fixed;
+  background: #18171e;
 }
 
 /* Cuentas de AXOM: el menú lateral (va fuera de .vista) con su morado y su dorado */
@@ -58,7 +58,7 @@
 }
 html.modo-oscuro.cuenta-axom .p-drawer.panel-navegacion {
   border-right: 1px solid var(--axom-borde);
-  background: #0c0c0e;
+  background: #1c1b22;
 }
 html.cuenta-axom .panel-grupo {
   color: var(--axom-oro-texto);
@@ -92,23 +92,23 @@ html.cuenta-axom .panel-grupo {
 .modo-oscuro.pagina-axom .vista {
   --p-content-background: var(--axom-superficie-2);
   --p-content-border-color: var(--axom-borde);
-  --p-content-hover-background: #1b1b1f;
-  --p-inputtext-background: #0a0a0b;
-  --p-inputtext-border-color: #34343a;
-  --p-inputtext-hover-border-color: #55555c;
-  --p-select-background: #0a0a0b;
-  --p-select-border-color: #34343a;
-  --p-select-hover-border-color: #55555c;
-  --p-textarea-background: #0a0a0b;
-  --p-textarea-border-color: #34343a;
-  --p-textarea-hover-border-color: #55555c;
-  --p-togglebutton-background: #0a0a0b;
-  --p-togglebutton-border-color: #34343a;
-  --p-togglebutton-color: #d4d4d8;
-  --p-datatable-header-cell-background: #000000;
+  --p-content-hover-background: #2b2a33;
+  --p-inputtext-background: #1b1a21;
+  --p-inputtext-border-color: #3a3843;
+  --p-inputtext-hover-border-color: #55535f;
+  --p-select-background: #1b1a21;
+  --p-select-border-color: #3a3843;
+  --p-select-hover-border-color: #55535f;
+  --p-textarea-background: #1b1a21;
+  --p-textarea-border-color: #3a3843;
+  --p-textarea-hover-border-color: #55535f;
+  --p-togglebutton-background: #1b1a21;
+  --p-togglebutton-border-color: #3a3843;
+  --p-togglebutton-color: #d6d4de;
+  --p-datatable-header-cell-background: #2b2a33;
   --p-datatable-header-cell-border-color: var(--axom-borde);
   --p-datatable-row-background: var(--axom-superficie-2);
-  --p-datatable-body-cell-border-color: #232327;
+  --p-datatable-body-cell-border-color: #302e38;
   --p-datatable-border-color: var(--axom-borde);
 }
 
@@ -117,15 +117,14 @@ html.cuenta-axom .panel-grupo {
   background: var(--axom-boton);
   border-color: var(--axom-morado-2);
   color: #ffffff;
-  font-weight: 700;
+  font-weight: 600;
 }
 .pagina-axom .vista .p-button:not(.p-button-secondary):not(.p-button-danger):not(.p-button-text):not(.p-button-outlined):not(.p-button-success):not(.p-button-warn):not(:disabled):hover {
-  background: linear-gradient(100deg, #a94bff, #6a2ee6);
-  border-color: #6a2ee6;
+  background: #4c1bb4;
+  border-color: #4c1bb4;
 }
 
-/* Diálogos (se montan fuera de .vista): la firma dorada arriba */
-.pagina-axom .p-dialog { border-top: 3px solid var(--axom-oro); }
+/* Diálogos (se montan fuera de .vista) */
 .modo-oscuro.pagina-axom .p-dialog {
   --p-dialog-background: var(--axom-superficie-2);
   --p-dialog-border-color: var(--axom-borde);
@@ -142,9 +141,9 @@ html.cuenta-axom .panel-grupo {
 .modo-oscuro.pagina-axom .evaluacion h2,
 .modo-oscuro.pagina-axom .evaluacion h3 { color: #ffffff; }
 .modo-oscuro.pagina-axom .evaluacion .campo-estrellas,
-.modo-oscuro.pagina-axom .evaluacion .hallazgo { border-color: var(--axom-borde); background: #0a0a0b; }
+.modo-oscuro.pagina-axom .evaluacion .hallazgo { border-color: var(--axom-borde); background: #1b1a21; }
 .modo-oscuro.pagina-axom .evaluacion .barra {
-  background: #000000;
+  background: #1c1b22;
   border-top-color: var(--axom-borde);
-  box-shadow: 0 -10px 24px rgb(0 0 0 / 0.6);
+  box-shadow: none;
 }

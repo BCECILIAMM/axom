@@ -689,24 +689,25 @@ onMounted(async () => {
   color: var(--p-text-muted-color);
 }
 
-/* Encabezado azul */
+/* Encabezado: negro AXOM (el del logo sobre negro), sin degradado */
 .cabecera {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 1.25rem;
   padding: 1.5rem;
-  border-radius: 18px;
-  background: linear-gradient(135deg, #17407a 0%, #0b3466 55%, #0b2a52 100%);
+  border-radius: var(--radio);
+  background: #0b0b0c;
   color: white;
 }
 .avatar {
   width: 4.5rem;
   height: 4.5rem;
-  background: #3ddc84;
-  color: #0b2a52;
-  font-size: 1.5rem;
-  font-weight: 800;
+  background: #d9ad45;
+  color: #0b0b0c;
+  font-family: var(--fuente-titulo);
+  font-size: 1.6rem;
+  font-weight: 700;
 }
 .identidad {
   display: flex;
@@ -717,7 +718,7 @@ onMounted(async () => {
 }
 .identidad h1 {
   margin: 0;
-  font-size: 1.6rem;
+  font-size: 2.2rem;
 }
 .contacto {
   display: flex;
@@ -730,7 +731,7 @@ onMounted(async () => {
   color: rgb(255 255 255 / 0.75);
 }
 .whatsapp {
-  color: #3ddc84;
+  color: #f0cf6b;
   font-weight: 600;
   text-decoration: none;
 }
@@ -892,7 +893,7 @@ onMounted(async () => {
   color: var(--p-primary-color);
 }
 .bloque-titulo h2 .pi {
-  color: #23a455;
+  color: var(--axom-oro);
 }
 .ayuda {
   margin: -0.4rem 0 0.9rem;

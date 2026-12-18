@@ -74,8 +74,10 @@ export const api = {
   auth: {
     // { correo, clave } -> { token, usuario }. Es pública: un 401 aquí es "datos incorrectos".
     entrar: (correo, clave) => pedir('/api/auth/entrar', conJson('POST', { correo, clave })),
-    // { nombre, correo, clave } -> { token, usuario }. Crea una cuenta nueva del Monitor (pública).
+    // Solo con invitación: { codigo, nombre, clave } -> { token, usuario }.
     registrar: (datos) => pedir('/api/auth/registro', conJson('POST', datos)),
+    // Lo que dice una invitación (su correo y rol) antes de crear la cuenta.
+    invitacion: (codigo) => pedir(`/api/auth/invitacion/${encodeURIComponent(codigo)}`),
     yo: () => pedirConSesion('/api/auth/yo'),
     salir: () => pedirConSesion('/api/auth/salir', { method: 'POST' }),
     cambiarClave: (actual, nueva) => pedirConSesion('/api/auth/clave', conJson('PUT', { actual, nueva })),
@@ -129,6 +131,13 @@ export const api = {
     crearUsuario: (datos) => pedirAdmin('/usuarios', conJson('POST', datos)),
     editarUsuario: (id, datos) => pedirAdmin(`/usuarios/${id}`, conJson('PATCH', datos)),
     restablecerClave: (id, clave) => pedirAdmin(`/usuarios/${id}/clave`, conJson('PUT', { clave })),
+    // Invitaciones de un solo uso para entrar al equipo
+    invitaciones: () => pedirAdmin('/usuarios/invitaciones'),
+    invitar: (datos) => pedirAdmin('/usuarios/invitaciones', conJson('POST', datos)),
+    cancelarInvitacion: (id) => pedirAdmin(`/usuarios/invitaciones/${id}`, { method: 'DELETE' }),
+    // Sesiones abiertas de una cuenta
+    sesionesDe: (id) => pedirAdmin(`/usuarios/${id}/sesiones`),
+    cerrarSesionesDe: (id) => pedirAdmin(`/usuarios/${id}/sesiones`, { method: 'DELETE' }),
 
     // Reto mensual (la app de las corredoras; mismas tablas en la misma base)
     retos: {
@@ -176,6 +185,8 @@ export const api = {
     // AXOM: atletas y organizaciones
     axom: {
       atletas: () => pedirAdmin('/axom/atletas'), // un socio recibe solo los suyos
+      // { nombre, whatsapp?, organizaciones? } -> { id, nombre }. Nace con la etiqueta AXOM.
+      crearAtleta: (datos) => pedirAdmin('/axom/atletas', conJson('POST', datos)),
       organizaciones: () => pedirAdmin('/axom/organizaciones'),
       organizacionesDe: (id) => pedirAdmin(`/axom/atletas/${id}/organizaciones`),
       guardarOrganizaciones: (id, ids) => pedirAdmin(`/axom/atletas/${id}/organizaciones`, conJson('PUT', { ids })),

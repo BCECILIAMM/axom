@@ -2,7 +2,8 @@
 // Inicio del Monitor: un panel con lo importante del día.
 //   1. Saludo y actividad reciente
 //   2. Números clave: corredores, eventos, rutinas de la semana, encuestas abiertas
-//   3. Accesos a cada módulo
+//   3. Evaluaciones AXOM: cada atleta con su último resultado (PanelEvaluaciones)
+//   4. Accesos a cada módulo
 //   4. Las rutinas de hoy por nivel y los pendientes
 // Cada dato se pide por separado: si uno falla, el resto de la página sigue funcionando.
 // Cada quien ve solo lo de sus módulos (permisos en Usuarios); lo demás ni se pide.
@@ -16,6 +17,7 @@ import logoAxomClaro from '../assets/marca/axom-claro.png';
 import logoAxomOscuro from '../assets/marca/axom-oscuro.png';
 import { MODULOS, grupoDe } from '../modulos.js';
 import NumeroAnimado from '../components/NumeroAnimado.vue';
+import PanelEvaluaciones from '../components/evaluaciones/PanelEvaluaciones.vue';
 import { fechaEvento, fechaHora } from '../utils/fechas.js';
 import {
   NIVELES,
@@ -52,19 +54,21 @@ const ver = computed(() => ({
   eventos: false,
   encuestas: false,
 }));
-// Al final, la tarjeta de Registro de usuarios (no está en MODULOS: no es un permiso).
-// La administradora va a Usuarios completo; las demás cuentas, al formulario de registro.
+// Al final, la tarjeta de Usuarios (no está en MODULOS: no es un permiso).
+// Solo la administradora: ella invita al equipo. Nadie más puede dar de alta cuentas.
 const misModulos = computed(() => [
   ...MODULOS.filter((m) => puede(m.id)),
-  {
-    id: 'registro-usuarios',
-    grupoTitulo: 'Cuentas',
-    icono: 'pi pi-user-plus',
-    titulo: 'Registro de usuarios',
-    descripcion: 'Da de alta a coaches y socios del Monitor.',
-    acento: '#9b30ff',
-    ruta: esAdmin.value ? { name: 'usuarios' } : { name: 'usuario-nuevo' },
-  },
+  ...(esAdmin.value
+    ? [{
+        id: 'registro-usuarios',
+        grupoTitulo: 'Cuentas',
+        icono: 'pi pi-user-plus',
+        titulo: 'Registro de usuarios',
+        descripcion: 'Invita a coaches y socios, y revisa quién entra al Monitor.',
+        acento: '#5b21d6',
+        ruta: { name: 'usuarios' },
+      }]
+    : []),
 ]);
 // El servidor da el último movimiento solo a quien tiene alguno de estos módulos.
 const verActividad = computed(() => false); // AXOM: aún no hay «último movimiento» propio
@@ -150,9 +154,9 @@ const cifras = computed(() => [
     etiqueta: 'Corredores',
     cargando: corredores.value === null,
     valor: activos.value?.length,
-    detalle: 'activos en actiVida',
+    detalle: 'activos en AXOM',
     icono: 'pi pi-users',
-    color: '#17407a',
+    color: '#5b21d6',
     ruta: { name: 'corredores' },
   },
   {
@@ -288,7 +292,7 @@ onUnmounted(() => clearInterval(intervalo));
       <div class="saludo">
         <img v-if="esCuentaAxom" :src="logoAxom" alt="AXOM" class="portada-logo" width="280" height="101" />
         <p class="fecha">{{ fechaHoy }}</p>
-        <h1>{{ saludo }}<template v-if="nombre">, {{ nombre }}</template> <span class="mano" aria-hidden="true">👋</span></h1>
+        <h1>{{ saludo }}<template v-if="nombre">, {{ nombre }}</template></h1>
         <p v-if="esCuentaAxom" class="lema">Entrenamiento integral híbrido: <strong>fuerza + resistencia + ciencia</strong>.</p>
         <p v-else class="lema">No es sólo correr, se trata de <strong>avanzar</strong>.</p>
       </div>
@@ -319,6 +323,9 @@ onUnmounted(() => clearInterval(intervalo));
         <span class="cifra-detalle">{{ c.detalle }}</span>
       </RouterLink>
     </div>
+
+    <!-- ============ Evaluaciones: directo en Inicio, con el perfil de cada atleta ============ -->
+    <PanelEvaluaciones v-if="puede('evaluaciones')" />
 
     <section class="accesos" aria-labelledby="titulo-modulos">
       <header class="bloque-titulo">
@@ -442,7 +449,7 @@ onUnmounted(() => clearInterval(intervalo));
     linear-gradient(135deg, var(--azul-claro) 0%, var(--azul-marca) 50%, var(--azul-noche) 100%);
   box-shadow: 0 18px 40px -18px rgb(11 42 82 / 0.55);
   color: white;
-  animation: aparecer 600ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation: aparecer 300ms var(--ease-out) backwards;
 }
 /* Luz verde que se mueve despacio detrás del saludo */
 .portada::after {
@@ -521,7 +528,7 @@ onUnmounted(() => clearInterval(intervalo));
   background: rgb(255 255 255 / 0.08);
   backdrop-filter: blur(6px);
   z-index: 1;
-  animation: aparecer-lado 650ms cubic-bezier(0.2, 0.8, 0.2, 1) 150ms backwards;
+  animation: aparecer 300ms var(--ease-out) 60ms backwards;
 }
 .destacado-etiqueta {
   display: inline-flex;
@@ -572,17 +579,13 @@ onUnmounted(() => clearInterval(intervalo));
   background: var(--p-content-background);
   color: inherit;
   text-decoration: none;
-  transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
-  animation: aparecer 500ms ease-out calc(150ms + var(--orden) * 70ms) backwards;
+  transition: border-color 150ms ease;
+  animation: aparecer 300ms var(--ease-out) calc(80ms + var(--orden) * 40ms) backwards;
 }
-.cifra:hover,
-.cifra:focus-visible {
-  transform: translateY(-3px);
-  border-color: color-mix(in srgb, var(--color) 30%, var(--p-content-background));
-  box-shadow: 0 10px 24px color-mix(in srgb, var(--color) 14%, transparent);
-}
-.cifra:hover .cifra-icono {
-  transform: scale(1.08) rotate(-6deg);
+@media (hover: hover) and (pointer: fine) {
+  .cifra:hover {
+    border-color: color-mix(in srgb, var(--color) 40%, var(--p-content-background));
+  }
 }
 .cifra-icono {
   grid-area: icono;
@@ -594,7 +597,6 @@ onUnmounted(() => clearInterval(intervalo));
   background: color-mix(in srgb, var(--color) 10%, var(--p-content-background));
   color: var(--color);
   font-size: 1.15rem;
-  transition: transform 250ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .cifra-etiqueta {
   grid-area: etiqueta;
@@ -603,7 +605,8 @@ onUnmounted(() => clearInterval(intervalo));
 }
 .cifra-valor {
   grid-area: valor;
-  font-size: 1.8rem;
+  font-family: var(--fuente-titulo);
+  font-size: 2.1rem;
   font-weight: 700;
   line-height: 1.1;
   color: var(--p-text-color);
@@ -650,7 +653,7 @@ onUnmounted(() => clearInterval(intervalo));
 .evento-proximo { color: var(--p-primary-color); font-weight: 700; overflow-wrap: anywhere; }
 .panel-detalle { margin: 0.25rem 0 0; color: var(--p-text-muted-color); font-size: 0.875rem; overflow-wrap: anywhere; }
 .bloque {
-  animation: aparecer 550ms ease-out 450ms backwards;
+  animation: aparecer 300ms var(--ease-out) 160ms backwards;
   padding: 1.25rem;
   border: 1px solid var(--p-content-border-color);
   border-radius: 16px;
@@ -769,8 +772,8 @@ onUnmounted(() => clearInterval(intervalo));
 }
 .modulos {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.9rem;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.75rem;
 }
 .modulo-grupo {
   font-size: 0.68rem;
@@ -792,27 +795,13 @@ onUnmounted(() => clearInterval(intervalo));
   gap: 0.85rem;
   min-width: 0;
   padding: 1rem 1.15rem;
-  border: 1px solid color-mix(in srgb, var(--acento) 17%, var(--p-content-background));
-  border-radius: 16px;
-  background: linear-gradient(145deg, var(--p-content-background) 30%, var(--tinte));
-  box-shadow: 0 2px 5px rgb(11 42 82 / 0.04);
+  border: 1px solid var(--p-content-border-color);
+  border-radius: var(--radio);
+  background: var(--p-content-background);
   color: var(--p-text-color);
   text-decoration: none;
-  transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
-  animation: entrada-modulo 450ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(250ms + var(--orden) * 55ms) backwards;
-}
-.modulo::before {
-  position: absolute;
-  z-index: -1;
-  top: -4.4rem;
-  right: -2.8rem;
-  width: 10rem;
-  height: 10rem;
-  border: 1px solid color-mix(in srgb, var(--acento) 15%, transparent);
-  border-radius: 50%;
-  box-shadow: 0 0 0 0.75rem color-mix(in srgb, var(--acento) 5%, transparent);
-  content: '';
-  transition: transform 500ms ease;
+  transition: transform 160ms var(--ease-out), border-color 150ms ease;
+  animation: aparecer 300ms var(--ease-out) calc(120ms + var(--orden) * 45ms) backwards;
 }
 .modulo:focus-visible {
   outline: 3px solid var(--acento);
@@ -823,23 +812,19 @@ onUnmounted(() => clearInterval(intervalo));
   place-items: center;
   width: 2.8rem;
   height: 2.8rem;
-  border-radius: 11px;
-  background: linear-gradient(145deg, color-mix(in srgb, var(--acento) 85%, var(--p-content-background)), var(--acento));
-  box-shadow: 0 4px 10px color-mix(in srgb, var(--acento) 22%, transparent);
-  color: white;
+  border-radius: var(--radio-chico);
+  background: color-mix(in srgb, var(--acento) 10%, var(--p-content-background));
+  color: var(--acento);
   font-size: 1.1rem;
-  transition: transform 300ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .modulo-flecha {
   display: grid;
   place-items: center;
   width: 1.9rem;
   height: 1.9rem;
-  border: 1px solid color-mix(in srgb, var(--acento) 18%, var(--p-content-background));
   border-radius: 50%;
-  background: var(--p-content-background);
-  color: var(--acento);
-  transition: transform 200ms ease, background-color 200ms ease, color 200ms ease;
+  color: var(--p-text-muted-color);
+  transition: transform 160ms var(--ease-out), color 150ms ease;
 }
 .modulo-flecha .pi {
   font-size: 0.7rem;
@@ -852,7 +837,7 @@ onUnmounted(() => clearInterval(intervalo));
   overflow-wrap: anywhere;
 }
 .modulo-texto strong {
-  color: var(--acento);
+  color: var(--p-text-color);
   font-size: 1.05rem;
 }
 .modulo-texto small {
@@ -861,35 +846,22 @@ onUnmounted(() => clearInterval(intervalo));
   line-height: 1.4;
 }
 .modulo:focus-visible .modulo-flecha {
-  background: var(--acento);
-  color: white;
+  color: var(--acento);
 }
-@media (hover: hover) {
+.modulo:active {
+  transform: scale(0.985);
+}
+@media (hover: hover) and (pointer: fine) {
   .modulo:hover {
-    transform: translateY(-3px);
-    border-color: color-mix(in srgb, var(--acento) 38%, var(--p-content-background));
-    box-shadow: 0 10px 22px color-mix(in srgb, var(--acento) 16%, transparent);
-  }
-  .modulo:hover .modulo-icono {
-    transform: scale(1.1) rotate(-8deg);
-  }
-  .modulo:hover::before {
-    transform: scale(1.15);
+    border-color: color-mix(in srgb, var(--acento) 45%, var(--p-content-background));
   }
   .modulo:hover .modulo-flecha {
     transform: translate(2px, -2px);
-    background: var(--acento);
-    color: white;
+    color: var(--acento);
   }
 }
-@keyframes entrada-modulo {
-  from { opacity: 0; transform: translateY(14px) scale(0.97); }
-}
 @keyframes aparecer {
-  from { opacity: 0; transform: translateY(12px); }
-}
-@keyframes aparecer-lado {
-  from { opacity: 0; transform: translateX(18px); }
+  from { opacity: 0; transform: translateY(6px); }
 }
 @keyframes respirar {
   from { transform: translate(0, 0) scale(1); opacity: 0.7; }
@@ -1002,44 +974,52 @@ onUnmounted(() => clearInterval(intervalo));
   color: color-mix(in srgb, var(--acento) 55%, white);
 }
 
-/* ---------------- Cuentas de AXOM: su logo y sus colores (variables en estilos/axom.css) ---------------- */
+/* ---------------- Cuentas de AXOM: su logo y sus colores (variables en estilos/axom.css) ----------------
+   Portada lisa: el logo y el saludo hacen el trabajo; sin resplandores ni sombras.
+   La firma dorado → morado ya está en la barra de arriba: aquí no se repite. */
 .inicio-axom .portada {
   border: 1px solid var(--axom-borde);
-  background:
-    radial-gradient(circle at 100% 0%, rgb(155 48 255 / 0.16), transparent 45%),
-    radial-gradient(circle at 0% 100%, rgb(217 173 69 / 0.14), transparent 45%),
-    var(--axom-superficie);
-  box-shadow: 0 18px 40px -24px rgb(43 43 45 / 0.45);
+  border-radius: var(--radio);
+  background: var(--axom-superficie);
+  box-shadow: none;
   color: var(--axom-tinta);
 }
-/* La firma dorado → morado abajo, en vez de la luz verde de actiVida */
 .inicio-axom .portada::after {
-  inset: auto 0 0 0;
-  width: auto;
-  height: 5px;
-  border-radius: 0;
-  background: var(--axom-firma);
-  animation: none;
+  content: none;
 }
 .portada-logo {
   display: block;
-  width: min(280px, 80%);
+  width: min(220px, 70%);
   height: auto;
-  margin-bottom: 1rem;
+  margin: -0.5rem 0 1rem -0.4rem; /* el archivo trae aire alrededor */
 }
 .inicio-axom .fecha {
   color: var(--axom-oro-texto);
+}
+.inicio-axom .saludo h1 {
+  font-size: clamp(2rem, 3.6vw, 2.9rem);
 }
 .inicio-axom .lema {
   color: var(--p-text-muted-color);
   opacity: 1;
 }
 .inicio-axom .lema strong {
-  color: var(--axom-morado-texto);
+  color: var(--axom-tinta);
+  font-weight: 600;
 }
 .inicio-axom .destacado {
-  border-color: var(--axom-borde);
-  background: var(--axom-superficie-2);
+  border: 0;
+  border-left: 2px solid var(--axom-oro);
+  border-radius: 0;
+  background: none;
+  backdrop-filter: none;
+  padding: 0.25rem 0 0.25rem 1.25rem;
+}
+.inicio-axom .destacado h2 {
+  font-family: var(--fuente);
+  font-weight: 600;
+  font-size: 1.2rem;
+  line-height: 1.35;
 }
 .inicio-axom .destacado-etiqueta {
   color: var(--axom-oro-texto);
@@ -1051,18 +1031,24 @@ onUnmounted(() => clearInterval(intervalo));
 }
 .inicio-axom .bloque-titulo h2 {
   color: var(--axom-tinta);
+  font-size: 1.5rem;
 }
 .inicio-axom .bloque-titulo h2 .pi {
-  color: var(--axom-oro);
+  display: none;
 }
 .inicio-axom .modulo {
   --acento: var(--axom-morado-texto) !important;
-  border-top: 3px solid var(--axom-oro);
-}
-.inicio-axom .modulo-icono {
-  background: var(--axom-boton);
 }
 .inicio-axom .modulo-grupo {
-  color: var(--axom-oro-texto) !important;
+  color: var(--p-text-muted-color) !important;
+}
+.inicio-axom .cifra-icono,
+:root.modo-oscuro .inicio-axom .cifra-icono {
+  background: none;
+  color: var(--p-text-muted-color);
+  width: auto;
+}
+:root.modo-oscuro .inicio-axom .modulo-texto strong {
+  color: var(--p-text-color);
 }
 </style>

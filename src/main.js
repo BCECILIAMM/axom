@@ -9,6 +9,8 @@ import App from './App.vue';
 import router from './router/index.js';
 import { ActividaPreset } from './theme.js';
 import { localeEs } from './locale-es.js';
+// Tailwind (tema y utilidades, sin reiniciar estilos) antes de los estilos propios
+import './estilos/tailwind.css';
 import './style.css';
 // Evaluaciones ATP 360 en modo oscuro (diseño de la presentación de ATP)
 import './estilos/axom.css';

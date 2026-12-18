@@ -2,7 +2,7 @@
 // Evaluaciones ATP 360: la tabla del grupo (como la "prueba de lactato grupal" de ATP)
 // y el botón para empezar una evaluación nueva.
 import { computed, onMounted, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import Button from 'primevue/button';
 import DataTable from 'primevue/datatable';
 import Column from 'primevue/column';
@@ -26,12 +26,14 @@ import { tema } from '../services/tema.js';
 import logoAxomClaro from '../assets/marca/axom-claro.png';
 import logoAxomOscuro from '../assets/marca/axom-oscuro.png';
 import EnlaceVolver from '../components/EnlaceVolver.vue';
+import AltaAtleta from '../components/evaluaciones/AltaAtleta.vue';
 
 // Logo de AXOM: a color sobre blanco en modo claro y sobre negro en oscuro.
 // (ATP y Tricalido ya van dentro de AXOM: aquí no se muestran sus logos.)
 const logoAxom = computed(() => (tema.value === 'oscuro' ? logoAxomOscuro : logoAxomClaro));
 
 const router = useRouter();
+const route = useRoute();
 const toast = useToast();
 
 const evaluaciones = ref(null);
@@ -47,6 +49,14 @@ const corredores = ref(null);
 const organizaciones = ref([]); // para el equipo: a nombre de quién se hace
 const nueva = ref({ corredor_id: null, organizacion_id: null, fecha: hoy(), momento: 'inicio' });
 const creando = ref(false);
+const mostrarAlta = ref(false);
+
+// Registrado desde el formulario: se agrega a la lista y queda elegido.
+function atletaCreado(atleta) {
+  corredores.value = [...(corredores.value ?? []), atleta].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  nueva.value.corredor_id = atleta.id;
+  toast.add({ severity: 'success', summary: 'Atleta registrado', detail: atleta.nombre, life: 3000 });
+}
 
 // Las organizaciones del atleta elegido; si solo tiene una, se pone sola.
 const susOrganizaciones = computed(() => {
@@ -88,15 +98,23 @@ async function cargar() {
     if (e.status !== 401) error.value = e.message;
   }
 }
-onMounted(cargar);
+onMounted(() => {
+  cargar();
+  // Desde Inicio o el perfil del atleta: ?nueva abre el formulario (?nueva=<id> ya con el atleta elegido)
+  if (route.query.nueva !== undefined) {
+    abrirNueva(Number(route.query.nueva) || null);
+    router.replace({ query: {} });
+  }
+});
 
-async function abrirNueva() {
+async function abrirNueva(atletaId = null) {
   nueva.value = { corredor_id: null, organizacion_id: null, fecha: hoy(), momento: 'inicio' };
   mostrarNueva.value = true;
   // Se vuelve a pedir cada vez: la coach pudo haber etiquetado a alguien mientras tanto
   try {
     if (!esSocio.value) organizaciones.value = await api.admin.axom.organizaciones();
     corredores.value = await api.admin.axom.atletas();
+    if (Number.isInteger(atletaId) && corredores.value.some((c) => c.id === atletaId)) nueva.value.corredor_id = atletaId;
   } catch (e) {
     if (e.status !== 401) toast.add({ severity: 'error', summary: 'No se cargaron los corredores', detail: e.message, life: 5000 });
   }
@@ -129,7 +147,7 @@ const abrir = (id) => router.push({ name: 'evaluacion', params: { id } });
       <div class="portada-texto">
         <h1>Evaluaciones</h1>
         <p>Prueba de lactato, fuerza y técnica de carrera de cada atleta.</p>
-        <Button label="Nueva evaluación" icon="pi pi-plus" @click="abrirNueva" />
+        <Button label="Nueva evaluación" icon="pi pi-plus" @click="abrirNueva()" />
       </div>
     </header>
 
@@ -169,12 +187,12 @@ const abrir = (id) => router.push({ name: 'evaluacion', params: { id } });
             <span class="vacio-icono"><i class="pi pi-chart-line" /></span>
             <strong>Todavía no hay evaluaciones</strong>
             <p>Captura la prueba de lactato, la fuerza y la técnica de cada atleta. Las zonas y los ritmos de pista se calculan solos.</p>
-            <Button label="Nueva evaluación" icon="pi pi-plus" @click="abrirNueva" />
+            <Button label="Nueva evaluación" icon="pi pi-plus" @click="abrirNueva()" />
           </div>
         </template>
         <Column field="corredor_nombre" header="Atleta" sortable>
           <template #body="{ data }">
-            <strong>{{ data.corredor_nombre }}</strong>
+            <RouterLink :to="{ name: 'atleta', params: { id: data.corredor_id } }" class="a-perfil" title="Ver perfil del atleta" @click.stop>{{ data.corredor_nombre }}</RouterLink>
             <i v-if="data.publicada" class="pi pi-mobile en-app" title="Visible en su app" aria-label="Visible en su app" />
           </template>
         </Column>
@@ -262,6 +280,7 @@ const abrir = (id) => router.push({ name: 'evaluacion', params: { id } });
             empty-filter-message="Ningún atleta AXOM con ese nombre"
             fluid
           />
+          <Button type="button" label="¿No está? Registrar atleta" icon="pi pi-user-plus" size="small" text class="registrar-atleta" @click="mostrarAlta = true" />
         </div>
         <div v-if="!esSocio && susOrganizaciones.length">
           <label for="nueva-organizacion">¿Quién la hace?</label>
@@ -290,39 +309,39 @@ const abrir = (id) => router.push({ name: 'evaluacion', params: { id } });
         </div>
       </form>
     </Dialog>
+    <AltaAtleta v-model:visible="mostrarAlta" @creado="atletaCreado" />
   </section>
 </template>
 
 <style scoped>
 .form-nueva .etiqueta-atleta { display: flex; align-items: center; gap: 0.4rem; }
 .sin-axom a { font-weight: 700; }
+.registrar-atleta { margin-top: 0.25rem; padding-left: 0; }
+.a-perfil { font-weight: 700; color: inherit; text-decoration: none; }
+.a-perfil:hover { color: var(--p-primary-color); text-decoration: underline; }
 
 /* Colores de AXOM (las variables --axom-* vienen de estilos/axom.css) */
 .evaluaciones { display: flex; flex-direction: column; gap: 1rem; }
 .tenue { color: var(--p-text-muted-color); }
 .bloque { display: block; }
 
-/* ---- Portada: logo a la izquierda, texto a la derecha, firma dorado → morado abajo ---- */
+/* ---- Portada: lisa, logo a la izquierda y el título con su botón a la derecha.
+   (La firma dorado → morado ya va en la barra de arriba: aquí no se repite.) ---- */
 .portada {
-  position: relative; overflow: hidden; border-radius: 18px;
-  display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: center; gap: clamp(1rem, 4vw, 3rem);
-  padding: clamp(1.4rem, 3vw, 2.2rem) clamp(1.2rem, 4vw, 2.75rem) calc(clamp(1.4rem, 3vw, 2.2rem) + 6px);
-  background:
-    radial-gradient(520px 260px at 100% 0%, rgb(155 48 255 / 0.12), transparent 70%),
-    radial-gradient(420px 220px at 0% 100%, rgb(217 173 69 / 0.12), transparent 70%),
-    var(--axom-superficie);
+  position: relative; border-radius: var(--radio);
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: clamp(1rem, 4vw, 2.5rem);
+  padding: clamp(1.1rem, 2.5vw, 1.6rem) clamp(1.2rem, 3vw, 2rem);
+  background: var(--axom-superficie);
   border: 1px solid var(--axom-borde); color: var(--axom-tinta);
-  box-shadow: 0 18px 36px -20px rgb(43 43 45 / 0.45);
 }
-.portada::after { position: absolute; right: 0; bottom: 0; left: 0; height: 5px; background: var(--axom-firma); content: ''; }
-.logo-axom { width: 100%; max-width: 440px; height: auto; justify-self: center; }
+.logo-axom { width: 100%; max-width: 230px; height: auto; justify-self: start; margin: -0.5rem 0; }
 .portada-texto {
   display: grid; justify-items: start; gap: 0.5rem;
   padding-left: clamp(1rem, 3vw, 2rem); border-left: 2px solid var(--axom-oro);
 }
 .portada h1 {
-  margin: 0; color: var(--axom-tinta); font-size: clamp(1.9rem, 4vw, 2.6rem); line-height: 1.05;
-  font-weight: 300; text-transform: uppercase; letter-spacing: 0.08em;
+  margin: 0; color: var(--axom-tinta); font-size: clamp(2rem, 4vw, 2.75rem); line-height: 1;
+  font-weight: 700;
 }
 .portada p { margin: 0; color: var(--p-text-muted-color); max-width: 36ch; }
 .portada-texto :deep(.p-button) { margin-top: 0.35rem; }
@@ -331,16 +350,14 @@ const abrir = (id) => router.push({ name: 'evaluacion', params: { id } });
 .cifras { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
 .cifra {
   display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 0.75rem; align-items: center;
-  padding: 0.85rem 1rem; border-radius: 14px; background: var(--p-content-background);
-  border: 1px solid var(--p-content-border-color); border-top: 4px solid var(--axom-oro);
+  padding: 0.85rem 1rem; border-radius: var(--radio); background: var(--p-content-background);
+  border: 1px solid var(--p-content-border-color);
 }
-.cifra:nth-child(even) { border-top-color: var(--axom-morado-1); }
-.cifra i {
-  grid-row: 1 / 3; display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 10px;
-  background: var(--axom-carbon); color: var(--axom-oro-2); font-size: 1.05rem;
+.cifra i { grid-row: 1 / 3; color: var(--p-text-muted-color); font-size: 1rem; }
+.cifra strong {
+  font-family: var(--fuente-titulo); font-size: 1.9rem; font-weight: 700; line-height: 1;
+  color: var(--axom-tinta); font-variant-numeric: tabular-nums;
 }
-.cifra:nth-child(even) i { background: var(--axom-boton); color: white; }
-.cifra strong { font-size: 1.45rem; line-height: 1.1; color: var(--axom-tinta); font-variant-numeric: tabular-nums; }
 .cifra span { font-size: 0.82rem; color: var(--p-text-muted-color); }
 
 /* ---- Filtros ---- */
@@ -351,26 +368,26 @@ const abrir = (id) => router.push({ name: 'evaluacion', params: { id } });
 .buscador { flex: 0 1 18rem; }
 
 /* ---- Tabla del grupo ---- */
-.tabla { border-radius: 14px; overflow: hidden; border: 1px solid var(--p-content-border-color); }
+.tabla { border-radius: var(--radio); overflow: hidden; border: 1px solid var(--p-content-border-color); }
 .tabla :deep(.p-datatable-thead > tr > th) {
-  background: var(--axom-carbon); color: white; border-color: #3a3a3d; font-weight: 700; font-size: 0.78rem;
+  background: var(--axom-carbon); color: white; border-color: #3a3a3d; font-weight: 600; font-size: 0.75rem;
   text-transform: uppercase; letter-spacing: 0.05em;
 }
-.tabla :deep(.p-datatable-thead > tr > th:first-child) { box-shadow: inset 5px 0 0 var(--axom-oro); }
 .tabla :deep(.p-datatable-sort-icon) { color: var(--axom-oro-2); }
 .tabla :deep(.p-datatable-tbody > tr) { cursor: pointer; }
 .tabla :deep(.p-datatable-tbody > tr:hover) { background: var(--axom-tinte) !important; }
-.tabla :deep(.p-datatable-tbody > tr:hover > td:first-child) { box-shadow: inset 4px 0 0 var(--axom-morado-1); }
+.tabla :deep(.p-datatable-tbody > tr:hover > td:first-child) { box-shadow: inset 2px 0 0 var(--axom-morado-2); }
 .tabla :deep(td:first-child) { min-width: 9.5rem; }
 .tabla .prioridad { display: block; min-width: 9rem; font-size: 0.85rem; }
 .tabla .estrellas { letter-spacing: 0; }
 /* Fecha y nivel general en un solo renglón */
 .tabla :deep(td:nth-child(2)), .tabla :deep(.p-tag) { white-space: nowrap; }
+/* El umbral es el dato principal de la fila: más grande y en tinta, sin fondo de color */
 .ritmo {
-  display: inline-block; padding: 0.1rem 0.55rem; border-radius: 7px; background: var(--axom-boton); color: white;
-  font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;
+  display: inline-block; color: var(--axom-tinta);
+  font-family: var(--fuente-titulo); font-size: 1.2rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-.ritmo small { font-weight: 500; opacity: 0.8; }
+.ritmo small { font-family: var(--fuente); font-size: 0.75rem; font-weight: 500; color: var(--p-text-muted-color); }
 .estrellas { color: var(--axom-oro); letter-spacing: 1px; white-space: nowrap; }
 .momento { display: table; margin-top: 0.2rem; font-size: 0.7rem; }
 .prioridad { color: var(--p-text-muted-color); font-size: 0.9rem; }
@@ -404,16 +421,16 @@ const abrir = (id) => router.push({ name: 'evaluacion', params: { id } });
 /* En celular la tabla no cabe: se cambia por tarjetas */
 @media (max-width: 760px) {
   /* Portada apilada: logo arriba, texto abajo */
-  .portada { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; }
-  .logo-axom { max-width: 300px; }
-  .portada-texto { justify-items: center; padding: 0.9rem 0 0; border-left: 0; border-top: 2px solid var(--axom-oro); }
+  .portada { grid-template-columns: minmax(0, 1fr); }
+  .logo-axom { max-width: 200px; }
+  .portada-texto { padding: 0.9rem 0 0; border-left: 0; border-top: 1px solid var(--axom-borde); }
   .tabla { display: none; }
   .tarjetas { display: grid; gap: 0.6rem; }
-  .tarjetas .vacio { background: var(--p-content-background); border: 1px solid var(--p-content-border-color); border-radius: 14px; }
+  .tarjetas .vacio { background: var(--p-content-background); border: 1px solid var(--p-content-border-color); border-radius: var(--radio); }
   .tarjeta {
     display: flex; flex-direction: column; align-items: stretch; gap: 0.25rem; text-align: left;
-    padding: 0.85rem 1rem; border-radius: 12px; background: var(--p-content-background); color: var(--p-text-color) !important;
-    border-left: 5px solid var(--axom-oro) !important;
+    padding: 0.85rem 1rem; border-radius: var(--radio); background: var(--p-content-background); color: var(--p-text-color) !important;
+    border-left: 2px solid var(--axom-oro) !important;
   }
   .tarjeta-arriba { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
   .buscador { flex: 1 1 100%; }
